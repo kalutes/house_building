@@ -13,12 +13,25 @@ _MODEL_CACHE_TTL_SEC = 300.0
 _model_cache: dict[str, Any] = {"ts": 0.0, "models": [], "error": None}
 
 
-def _model_sort_key(model_id: str) -> tuple[float, int, str]:
-    """Sort newer Gemini versions first, preferring Pro/Flash over Lite."""
-    m = re.search(r"gemini-(\d+(?:\.\d+)?)", model_id.lower())
-    ver = float(m.group(1)) if m else 0.0
-    tier = 2 if "pro" in model_id else (1 if "lite" not in model_id else 0)
-    return (-ver, -tier, model_id)
+def _model_sort_key(model_id: str, display_name: str = "") -> tuple[int, float, int, str]:
+    """Sort newest image models first (e.g., Nano Banana 2.1, then Gemini 3.1/3 Pro/2.5)."""
+    low = model_id.lower()
+    # Direct nano-banana versioned models (e.g. gemini-nano-banana-2.1)
+    m_nb = re.search(r"nano-banana-(\d+(?:\.\d+)?)", low)
+    if m_nb:
+        return (0, -float(m_nb.group(1)), 0, model_id)
+    # Gemini versioned image models (e.g. gemini-3.1-flash-image, gemini-3-pro-image)
+    m_gem = re.search(r"gemini-(\d+(?:\.\d+)?)", low)
+    ver = float(m_gem.group(1)) if m_gem else 0.0
+    tier = 2 if "pro" in low else (1 if "lite" not in low else 0)
+    return (1, -ver, -tier, model_id)
+
+
+def _is_image_gen_model(model_id: str, display_name: str, actions: list[str]) -> bool:
+    if "generateContent" not in actions:
+        return False
+    combined = f"{model_id} {display_name}".lower()
+    return ("image" in combined) or ("banana" in combined)
 
 
 def _fetch_image_models_sync() -> list[dict[str, str]]:
@@ -33,16 +46,14 @@ def _fetch_image_models_sync() -> list[dict[str, str]]:
     for m in client.models.list():
         raw_name = getattr(m, "name", "") or ""
         model_id = raw_name.removeprefix("models/")
-        actions = list(getattr(m, "supported_actions", None) or [])
-        if "image" not in model_id.lower():
-            continue
-        if "generateContent" not in actions:
-            continue
         disp = (getattr(m, "display_name", "") or "").strip()
+        actions = list(getattr(m, "supported_actions", None) or [])
+        if not _is_image_gen_model(model_id, disp, actions):
+            continue
         label = f"{disp} ({model_id})" if disp and disp.lower() != model_id.lower() else model_id
         models.append({"id": model_id, "label": label, "display_name": disp or model_id})
 
-    models.sort(key=lambda item: _model_sort_key(item["id"]))
+    models.sort(key=lambda item: _model_sort_key(item["id"], item["display_name"]))
     return models
 
 

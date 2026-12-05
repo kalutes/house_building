@@ -59,8 +59,15 @@ def test_ai_render_prompt_and_model_sort():
     int_prompt = build_architectural_prompt({"mode": "walk", "pos": [3, 1.58, 8]})
     assert "eye-level interior" in int_prompt
     ordered = sorted(
-        ["gemini-2.5-flash-image", "gemini-3.1-flash-lite-image", "gemini-3.1-flash-image", "gemini-3-pro-image"],
+        [
+            "gemini-2.5-flash-image",
+            "gemini-3.1-flash-lite-image",
+            "gemini-3.1-flash-image",
+            "gemini-3-pro-image",
+            "gemini-nano-banana-2.1",
+        ],
         key=_model_sort_key,
     )
-    assert ordered[0] == "gemini-3.1-flash-image"
+    assert ordered[0] == "gemini-nano-banana-2.1"
+    assert ordered[1] == "gemini-3.1-flash-image"
 
