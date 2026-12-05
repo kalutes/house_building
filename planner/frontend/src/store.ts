@@ -40,9 +40,10 @@ interface AppState {
     instant?: boolean
   } | null
 
-  // Snapshots & AI Concept Renders
+  // Snapshots & AI Concept Renders + AI Layout Editor
   snapshots: SnapshotMeta[]
   galleryOpen: boolean
+  layoutModalOpen: boolean
   captureTriggerSeq: number
   capturePendingLabel: string | null
   toast: string | null
@@ -73,6 +74,7 @@ interface AppState {
   }) => void
   setSnapshots: (snaps: SnapshotMeta[]) => void
   setGalleryOpen: (v: boolean) => void
+  setLayoutModalOpen: (v: boolean) => void
   triggerCapture: (label?: string) => void
   showToast: (msg: string | null) => void
 }
@@ -112,6 +114,7 @@ export const useStore = create<AppState>((set) => ({
 
   snapshots: [],
   galleryOpen: false,
+  layoutModalOpen: false,
   captureTriggerSeq: 0,
   capturePendingLabel: null,
   toast: null,
@@ -137,6 +140,7 @@ export const useStore = create<AppState>((set) => ({
     })),
   setSnapshots: (snapshots) => set({ snapshots }),
   setGalleryOpen: (galleryOpen) => set({ galleryOpen }),
+  setLayoutModalOpen: (layoutModalOpen) => set({ layoutModalOpen }),
   triggerCapture: (label) =>
     set((s) => ({
       captureTriggerSeq: s.captureTriggerSeq + 1,

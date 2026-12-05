@@ -17,6 +17,7 @@ import {
   Maximize2,
   Sparkles,
   Square,
+  Wand2,
 } from 'lucide-react'
 import { fetchCompiledLayout, fetchLayouts, fetchSnapshots } from './api'
 import { useStore, type CutawayMode } from './store'
@@ -24,6 +25,7 @@ import { Scene3D } from './components/Scene3D'
 import { Controls3D } from './components/Controls3D'
 import { Plan2D } from './components/Plan2D'
 import { SnapshotGalleryModal } from './components/SnapshotBar'
+import { LayoutEditorModal } from './components/LayoutEditorModal'
 import { DocsView } from './components/DocsView'
 
 function parseTriple(val: string | null): [number, number, number] | null {
@@ -69,6 +71,7 @@ export const App: React.FC = () => {
   const requestCamera = useStore((s) => s.requestCamera)
   const setSnapshots = useStore((s) => s.setSnapshots)
   const setGalleryOpen = useStore((s) => s.setGalleryOpen)
+  const setLayoutModalOpen = useStore((s) => s.setLayoutModalOpen)
   const triggerCapture = useStore((s) => s.triggerCapture)
 
   // Initial load & URL param handling
@@ -169,9 +172,16 @@ export const App: React.FC = () => {
           if (msg.type === 'layout_updated') {
             const list = await fetchLayouts()
             setLayouts(list)
-            if (!msg.layout_id || msg.layout_id === curId) {
-              const c = await fetchCompiledLayout(curId)
+            if (msg.deleted_layout_id && msg.deleted_layout_id === curId && list[0]) {
+              setActiveLayoutId(list[0].id)
+              const c = await fetchCompiledLayout(list[0].id)
               setCompiled(c)
+            } else if (!msg.layout_id || msg.layout_id === curId) {
+              const target = list.some((l) => l.id === curId) ? curId : list[0]?.id
+              if (target) {
+                const c = await fetchCompiledLayout(target)
+                setCompiled(c)
+              }
             }
           } else if (msg.type === 'snapshot_updated') {
             const snaps = await fetchSnapshots(curId)
@@ -386,6 +396,16 @@ export const App: React.FC = () => {
               <Square className="w-3.5 h-3.5" />
             </button>
           </div>
+
+          {/* AI Layout Editor & Saved Variants */}
+          <button
+            onClick={() => setLayoutModalOpen(true)}
+            className="flex items-center gap-1.5 px-2 md:px-2.5 py-1.5 rounded-lg bg-[#252826] hover:bg-[#313633] text-xs font-medium text-[#ecd6bc] border border-[#3a3f3b] cursor-pointer transition"
+            title="Edit layout with Gemini AI or manage saved layout variants"
+          >
+            <Wand2 className="w-3.5 h-3.5 text-[#d8a46f]" />
+            <span className="hidden sm:inline">AI Edit</span>
+          </button>
 
           {/* AI Concept Render Bridge Actions */}
           <button
@@ -639,6 +659,7 @@ export const App: React.FC = () => {
       )}
 
       <SnapshotGalleryModal />
+      <LayoutEditorModal />
     </div>
   )
 }

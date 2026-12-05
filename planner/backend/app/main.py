@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from .ai_layout import generate_layout_variant_with_gemini
 from .ai_render import ai_render_status, render_snapshot_with_gemini
 from .docs_loader import load_all_docs
 from .mcp_server import build_mcp_server
@@ -96,6 +97,48 @@ def api_get_layout(layout_id: str):
         return store.load_compiled(layout_id).model_dump()
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.delete("/api/layouts/{layout_id}")
+async def api_delete_layout(layout_id: str):
+    existing = store.list_layouts()
+    if len(existing) <= 1:
+        raise HTTPException(status_code=400, detail="Cannot delete the last remaining layout.")
+    try:
+        store.delete_layout(layout_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    await hub.broadcast({"type": "layout_updated", "deleted_layout_id": layout_id})
+    return {"status": "deleted", "id": layout_id}
+
+
+class AiLayoutEditRequest(BaseModel):
+    instruction: str
+    new_title: str = ""
+    model: Optional[str] = None
+
+
+@app.post("/api/layouts/{layout_id}/ai-edit")
+async def api_ai_edit_layout(layout_id: str, payload: AiLayoutEditRequest):
+    try:
+        result = await generate_layout_variant_with_gemini(
+            store=store,
+            source_layout_id=layout_id,
+            instruction=payload.instruction,
+            new_title=payload.new_title,
+            model=payload.model,
+        )
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"AI layout generation failed: {exc}")
+
+    await hub.broadcast({"type": "layout_updated", "layout_id": result["id"]})
+    return result
 
 
 @app.get("/api/docs")

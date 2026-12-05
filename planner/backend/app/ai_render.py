@@ -1,4 +1,4 @@
-"""Direct Gemini API image-to-image architectural concept rendering with dynamic model discovery."""
+"""Direct Gemini API image-to-image architectural concept rendering & dynamic model discovery."""
 
 from __future__ import annotations
 
@@ -10,21 +10,42 @@ from pathlib import Path
 from typing import Any
 
 _MODEL_CACHE_TTL_SEC = 300.0
-_model_cache: dict[str, Any] = {"ts": 0.0, "models": [], "error": None}
+_model_cache: dict[str, Any] = {
+    "ts": 0.0,
+    "image_models": [],
+    "text_models": [],
+    "error": None,
+}
 
 
-def _model_sort_key(model_id: str, display_name: str = "") -> tuple[int, float, int, str]:
+def _image_model_sort_key(model_id: str, display_name: str = "") -> tuple[int, float, int, str]:
     """Sort newest image models first (e.g., Nano Banana 2.1, then Gemini 3.1/3 Pro/2.5)."""
     low = model_id.lower()
-    # Direct nano-banana versioned models (e.g. gemini-nano-banana-2.1)
     m_nb = re.search(r"nano-banana-(\d+(?:\.\d+)?)", low)
     if m_nb:
         return (0, -float(m_nb.group(1)), 0, model_id)
-    # Gemini versioned image models (e.g. gemini-3.1-flash-image, gemini-3-pro-image)
     m_gem = re.search(r"gemini-(\d+(?:\.\d+)?)", low)
     ver = float(m_gem.group(1)) if m_gem else 0.0
     tier = 2 if "pro" in low else (1 if "lite" not in low else 0)
     return (1, -ver, -tier, model_id)
+
+
+def _text_model_sort_key(model_id: str) -> tuple[int, float, int, str]:
+    """Sort strongest Gemini reasoning/coding models first for YAML spatial editing."""
+    low = model_id.lower()
+    # Prefer Gemini 4 flagship models, then newer Gemini 3.x / 2.5 Pro / Flash
+    m_gem = re.search(r"gemini-(\d+(?:\.\d+)?)", low)
+    ver = float(m_gem.group(1)) if m_gem else 0.0
+    if "neon" in low:
+        tier = 4
+    elif "pro" in low or "argon" in low:
+        tier = 3
+    elif "carbon" in low or ("flash" in low and "lite" not in low):
+        tier = 2
+    else:
+        tier = 1
+    is_gemini = 0 if low.startswith("gemini-") else 1
+    return (is_gemini, -ver, -tier, model_id)
 
 
 def _is_image_gen_model(model_id: str, display_name: str, actions: list[str]) -> bool:
@@ -34,50 +55,75 @@ def _is_image_gen_model(model_id: str, display_name: str, actions: list[str]) ->
     return ("image" in combined) or ("banana" in combined)
 
 
-def _fetch_image_models_sync() -> list[dict[str, str]]:
+def _is_text_edit_model(model_id: str, display_name: str, actions: list[str]) -> bool:
+    if "generateContent" not in actions:
+        return False
+    low = f"{model_id} {display_name}".lower()
+    if any(skip in low for skip in ("image", "banana", "embedding", "deep-research", "antigravity", "omni")):
+        return False
+    return model_id.lower().startswith("gemini-")
+
+
+def _fetch_models_sync() -> tuple[list[dict[str, str]], list[dict[str, str]]]:
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not api_key:
-        return []
+        return [], []
 
     from google import genai
 
     client = genai.Client(api_key=api_key)
-    models: list[dict[str, str]] = []
+    image_models: list[dict[str, str]] = []
+    text_models: list[dict[str, str]] = []
+
     for m in client.models.list():
         raw_name = getattr(m, "name", "") or ""
         model_id = raw_name.removeprefix("models/")
         disp = (getattr(m, "display_name", "") or "").strip()
         actions = list(getattr(m, "supported_actions", None) or [])
-        if not _is_image_gen_model(model_id, disp, actions):
-            continue
         label = f"{disp} ({model_id})" if disp and disp.lower() != model_id.lower() else model_id
-        models.append({"id": model_id, "label": label, "display_name": disp or model_id})
+        entry = {"id": model_id, "label": label, "display_name": disp or model_id}
 
-    models.sort(key=lambda item: _model_sort_key(item["id"], item["display_name"]))
-    return models
+        if _is_image_gen_model(model_id, disp, actions):
+            image_models.append(entry)
+        elif _is_text_edit_model(model_id, disp, actions):
+            text_models.append(entry)
+
+    image_models.sort(key=lambda item: _image_model_sort_key(item["id"], item["display_name"]))
+    text_models.sort(key=lambda item: _text_model_sort_key(item["id"]))
+    return image_models, text_models
 
 
 async def ai_render_status(refresh: bool = False) -> dict[str, Any]:
     configured = bool(os.environ.get("GEMINI_API_KEY", "").strip())
     if not configured:
-        return {"configured": False, "default_model": None, "models": [], "error": None}
+        return {
+            "configured": False,
+            "default_model": None,
+            "models": [],
+            "default_text_model": None,
+            "text_models": [],
+            "error": None,
+        }
 
     now = time.monotonic()
-    if refresh or not _model_cache["models"] or (now - _model_cache["ts"] > _MODEL_CACHE_TTL_SEC):
+    if refresh or not _model_cache["image_models"] or (now - _model_cache["ts"] > _MODEL_CACHE_TTL_SEC):
         try:
-            models = await asyncio.to_thread(_fetch_image_models_sync)
-            _model_cache["models"] = models
+            img_models, txt_models = await asyncio.to_thread(_fetch_models_sync)
+            _model_cache["image_models"] = img_models
+            _model_cache["text_models"] = txt_models
             _model_cache["ts"] = now
             _model_cache["error"] = None
         except Exception as exc:
             _model_cache["error"] = str(exc)
 
-    models = _model_cache["models"]
-    default_model = models[0]["id"] if models else None
+    img_models = _model_cache["image_models"]
+    txt_models = _model_cache["text_models"]
     return {
         "configured": True,
-        "default_model": default_model,
-        "models": models,
+        "default_model": img_models[0]["id"] if img_models else None,
+        "models": img_models,
+        "default_text_model": txt_models[0]["id"] if txt_models else None,
+        "text_models": txt_models,
         "error": _model_cache["error"],
     }
 

@@ -52,13 +52,15 @@ def test_local_private_layouts_when_present():
 
 
 def test_ai_render_prompt_and_model_sort():
-    from app.ai_render import _model_sort_key, build_architectural_prompt
+    from app.ai_layout import _extract_yaml_and_summary, _make_unique_layout_id
+    from app.ai_render import _image_model_sort_key, _text_model_sort_key, build_architectural_prompt
 
     ext_prompt = build_architectural_prompt({"mode": "orbit", "pos": [1, 10, 20]}, "golden hour")
     assert "drone photograph" in ext_prompt and "golden hour" in ext_prompt
     int_prompt = build_architectural_prompt({"mode": "walk", "pos": [3, 1.58, 8]})
     assert "eye-level interior" in int_prompt
-    ordered = sorted(
+
+    ordered_img = sorted(
         [
             "gemini-2.5-flash-image",
             "gemini-3.1-flash-lite-image",
@@ -66,8 +68,22 @@ def test_ai_render_prompt_and_model_sort():
             "gemini-3-pro-image",
             "gemini-nano-banana-2.1",
         ],
-        key=_model_sort_key,
+        key=_image_model_sort_key,
     )
-    assert ordered[0] == "gemini-nano-banana-2.1"
-    assert ordered[1] == "gemini-3.1-flash-image"
+    assert ordered_img[0] == "gemini-nano-banana-2.1"
+    assert ordered_img[1] == "gemini-3.1-flash-image"
+
+    ordered_txt = sorted(
+        ["gemini-2.5-flash", "gemini-2.5-pro", "gemini-3.8-flash", "gemini-4-neon"],
+        key=_text_model_sort_key,
+    )
+    assert ordered_txt[0] == "gemini-4-neon"
+
+    # Verify YAML extraction & additive-only unique ID generation
+    y, s = _extract_yaml_and_summary("Trimmed living wing.\n```yaml\nid: test\n```")
+    assert y == "id: test"
+    assert "Trimmed" in s
+    store = LayoutStore(layouts_dir=EXAMPLES_DIR / "layouts")
+    assert _make_unique_layout_id(store, "sample_house", "sample_house") == "sample_house_v2"
+    assert _make_unique_layout_id(store, "sample_house", "") == "sample_house_v2"
 
