@@ -187,11 +187,14 @@ export const App: React.FC = () => {
             const snaps = await fetchSnapshots(curId)
             setSnapshots(snaps)
           } else if (msg.type === 'ai_layout_progress') {
-            useStore.getState().setAiLayoutProgress({
+            useStore.getState().appendAiLayoutProgress({
               pass: msg.pass,
               total_passes: msg.total_passes,
               phase: msg.phase,
               message: msg.message,
+              thought_delta: msg.thought_delta,
+              output_delta: msg.output_delta,
+              event_log: msg.event_log,
             })
           }
         } catch {

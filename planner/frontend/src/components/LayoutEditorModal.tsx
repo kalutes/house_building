@@ -1,7 +1,11 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import {
   AlertCircle,
+  Brain,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Code2,
   FolderKanban,
   Loader2,
   RefreshCw,
@@ -36,6 +40,8 @@ export const LayoutEditorModal: React.FC = () => {
   const showToast = useStore((s) => s.showToast)
   const aiLayoutProgress = useStore((s) => s.aiLayoutProgress)
   const setAiLayoutProgress = useStore((s) => s.setAiLayoutProgress)
+  const aiLayoutPasses = useStore((s) => s.aiLayoutPasses)
+  const resetAiLayoutStream = useStore((s) => s.resetAiLayoutStream)
 
   const [aiStatus, setAiStatus] = useState<AiRenderStatus | null>(null)
   const [loadingModels, setLoadingModels] = useState(false)
@@ -58,6 +64,12 @@ export const LayoutEditorModal: React.FC = () => {
   const [lastResult, setLastResult] = useState<AiLayoutEditResponse | null>(null)
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [streamExpanded, setStreamExpanded] = useState(true)
+  const [streamTab, setStreamTab] = useState<'thoughts' | 'output'>('thoughts')
+  const [manualTab, setManualTab] = useState(false)
+  const [selectedPass, setSelectedPass] = useState<number | null>(null)
+  const streamBoxRef = useRef<HTMLDivElement | null>(null)
+  const stickToBottomRef = useRef(true)
 
   const loadModels = (refresh = false) => {
     setLoadingModels(true)
@@ -83,6 +95,35 @@ export const LayoutEditorModal: React.FC = () => {
     loadModels(false)
   }, [open, activeLayoutId])
 
+  const latestPass = aiLayoutPasses[aiLayoutPasses.length - 1]
+  const activePassEntry =
+    (selectedPass != null ? aiLayoutPasses.find((p) => p.pass === selectedPass) : null) || latestPass
+
+  // Follow the latest pass & auto-switch from Thoughts -> Output when YAML starts streaming
+  useEffect(() => {
+    if (!latestPass) return
+    if (generating) {
+      setSelectedPass(latestPass.pass)
+      if (!manualTab) {
+        if (latestPass.output.length > 0) setStreamTab('output')
+        else if (latestPass.thoughts.length > 0) setStreamTab('thoughts')
+      }
+    }
+  }, [latestPass?.pass, latestPass?.thoughts.length, latestPass?.output.length, generating, manualTab])
+
+  // Sticky auto-scroll while streaming
+  useEffect(() => {
+    const el = streamBoxRef.current
+    if (!el || !streamExpanded || !stickToBottomRef.current) return
+    el.scrollTop = el.scrollHeight
+  }, [
+    activePassEntry?.thoughts.length,
+    activePassEntry?.output.length,
+    activePassEntry?.events.length,
+    streamTab,
+    streamExpanded,
+  ])
+
   if (!open) return null
 
   const activateLayout = async (id: string) => {
@@ -101,6 +142,12 @@ export const LayoutEditorModal: React.FC = () => {
     setGenerating(true)
     setError(null)
     setLastResult(null)
+    resetAiLayoutStream()
+    setStreamExpanded(true)
+    setStreamTab('thoughts')
+    setManualTab(false)
+    setSelectedPass(1)
+    stickToBottomRef.current = true
     setAiLayoutProgress({
       pass: 1,
       total_passes: maxRetries + 1,
@@ -342,17 +389,162 @@ export const LayoutEditorModal: React.FC = () => {
               </div>
             </div>
 
-            {generating && aiLayoutProgress && (
-              <div className="flex items-center gap-2.5 p-3 rounded-xl bg-[#1f2622] border border-[#3a4a40] text-xs text-[#d6e4da]">
-                <Loader2 className="w-4 h-4 shrink-0 animate-spin text-[#d8a46f]" />
-                <div className="min-w-0">
-                  <div className="font-semibold text-[#f1dec4]">
-                    Pass {aiLayoutProgress.pass} / {aiLayoutProgress.total_passes}
+            {(generating || aiLayoutPasses.length > 0) && (
+              <div className="rounded-xl bg-[#181e1a] border border-[#34433a] overflow-hidden text-xs">
+                {/* Status & Toggle Header */}
+                <div className="flex items-center justify-between gap-2 px-3 py-2.5 bg-[#1f2622] border-b border-[#2f3b34]">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {generating ? (
+                      <Loader2 className="w-3.5 h-3.5 shrink-0 animate-spin text-[#d8a46f]" />
+                    ) : error ? (
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0 text-red-400" />
+                    ) : (
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
+                    )}
+                    <div className="min-w-0">
+                      <div className="font-semibold text-[#f1dec4] text-[11px] truncate">
+                        {generating && aiLayoutProgress
+                          ? `Pass ${aiLayoutProgress.pass} / ${aiLayoutProgress.total_passes} · ${aiLayoutProgress.message}`
+                          : `Model Stream Log (${aiLayoutPasses.length} pass${aiLayoutPasses.length === 1 ? '' : 'es'})`}
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-[11px] text-[#b9c6bd] truncate">
-                    {aiLayoutProgress.message}
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setStreamExpanded((v) => !v)}
+                    className="flex items-center gap-1 px-2 py-1 rounded-md bg-[#262f2a] hover:bg-[#313d36] text-[11px] text-[#c7d4cb] shrink-0 cursor-pointer"
+                  >
+                    <span>{streamExpanded ? 'Hide' : 'Show'}</span>
+                    {streamExpanded ? (
+                      <ChevronUp className="w-3.5 h-3.5" />
+                    ) : (
+                      <ChevronDown className="w-3.5 h-3.5" />
+                    )}
+                  </button>
                 </div>
+
+                {streamExpanded && (
+                  <div className="p-2.5 space-y-2">
+                    {/* Pass selector + Thoughts / Output tab bar */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStreamTab('thoughts')
+                            setManualTab(true)
+                            stickToBottomRef.current = true
+                          }}
+                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium cursor-pointer transition ${
+                            streamTab === 'thoughts'
+                              ? 'bg-[#c89662]/20 text-[#f0cfa6] border border-[#c89662]/50'
+                              : 'bg-[#202623] text-[#9aa69e] border border-transparent hover:text-[#d5dfd8]'
+                          }`}
+                        >
+                          <Brain className="w-3 h-3" />
+                          <span>Thoughts</span>
+                          <span className="font-mono text-[10px] opacity-75">
+                            ({(activePassEntry?.thoughts.length ?? 0).toLocaleString()})
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setStreamTab('output')
+                            setManualTab(true)
+                            stickToBottomRef.current = true
+                          }}
+                          className={`inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium cursor-pointer transition ${
+                            streamTab === 'output'
+                              ? 'bg-[#c89662]/20 text-[#f0cfa6] border border-[#c89662]/50'
+                              : 'bg-[#202623] text-[#9aa69e] border border-transparent hover:text-[#d5dfd8]'
+                          }`}
+                        >
+                          <Code2 className="w-3 h-3" />
+                          <span>Output</span>
+                          <span className="font-mono text-[10px] opacity-75">
+                            ({(activePassEntry?.output.length ?? 0).toLocaleString()})
+                          </span>
+                        </button>
+                      </div>
+
+                      {aiLayoutPasses.length > 1 && (
+                        <div className="flex items-center gap-1">
+                          {aiLayoutPasses.map((p) => (
+                            <button
+                              key={p.pass}
+                              type="button"
+                              onClick={() => {
+                                setSelectedPass(p.pass)
+                                stickToBottomRef.current = true
+                              }}
+                              className={`px-2 py-0.5 rounded text-[10px] font-mono cursor-pointer transition ${
+                                activePassEntry?.pass === p.pass
+                                  ? 'bg-[#344d3e] text-[#eef7f1]'
+                                  : 'bg-[#202623] text-[#8f9b93] hover:text-[#d0dad3]'
+                              }`}
+                            >
+                              Pass {p.pass}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Live scrollable text area */}
+                    <div
+                      ref={streamBoxRef}
+                      onScroll={(e) => {
+                        const el = e.currentTarget
+                        const nearBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 36
+                        stickToBottomRef.current = nearBottom
+                      }}
+                      className="max-h-60 overflow-y-auto rounded-lg bg-[#121513] border border-[#28312c] p-2.5 text-[11px] leading-relaxed"
+                    >
+                      {streamTab === 'thoughts' ? (
+                        activePassEntry?.thoughts ? (
+                          <pre className="whitespace-pre-wrap break-words font-sans text-[#c7d3cb]">
+                            {activePassEntry.thoughts}
+                          </pre>
+                        ) : (
+                          <span className="text-[#78857d] italic">
+                            {generating
+                              ? 'Waiting for model thoughts…'
+                              : 'No thought stream recorded for this pass.'}
+                          </span>
+                        )
+                      ) : activePassEntry?.output ? (
+                        <pre className="whitespace-pre-wrap break-words font-mono text-[#dfd4c2]">
+                          {activePassEntry.output}
+                        </pre>
+                      ) : (
+                        <span className="text-[#78857d] italic">
+                          {generating
+                            ? 'Model is still thinking — YAML output will stream here as soon as it starts writing…'
+                            : 'No output recorded for this pass.'}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Validation / Repair milestone events */}
+                    {activePassEntry && activePassEntry.events.length > 0 && (
+                      <div className="space-y-1 pt-0.5">
+                        {activePassEntry.events.map((ev, i) => (
+                          <pre
+                            key={i}
+                            className={`whitespace-pre-wrap break-words font-mono text-[10px] px-2 py-1 rounded bg-[#141816] border ${
+                              ev.startsWith('Geometry warnings') || ev.startsWith('Validation error')
+                                ? 'border-amber-800/60 text-amber-300'
+                                : 'border-[#252d28] text-[#99a89e]'
+                            }`}
+                          >
+                            {ev}
+                          </pre>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 

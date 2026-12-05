@@ -5,6 +5,27 @@ export type NavMode = 'walk' | 'orbit'
 export type CutawayMode = 'full' | 'no_roof' | '1F' | '2F'
 export type PaneLayout = 'split' | '3d' | '2d'
 
+export interface AiLayoutProgress {
+  pass: number
+  total_passes: number
+  phase: string
+  message: string
+}
+
+export interface AiLayoutPassLog {
+  pass: number
+  total_passes: number
+  thoughts: string
+  output: string
+  events: string[]
+}
+
+export interface AiLayoutProgressEvent extends AiLayoutProgress {
+  thought_delta?: string
+  output_delta?: string
+  event_log?: string
+}
+
 export interface CameraPose {
   pos: [number, number, number]
   target: [number, number, number]
@@ -47,7 +68,8 @@ interface AppState {
   captureTriggerSeq: number
   capturePendingLabel: string | null
   toast: string | null
-  aiLayoutProgress: { pass: number; total_passes: number; phase: string; message: string } | null
+  aiLayoutProgress: AiLayoutProgress | null
+  aiLayoutPasses: AiLayoutPassLog[]
 
   // Virtual mobile D-pad movement vector (-1..1 for forward/strafe)
   virtualMove: { fwd: number; strafe: number }
@@ -78,9 +100,9 @@ interface AppState {
   setLayoutModalOpen: (v: boolean) => void
   triggerCapture: (label?: string) => void
   showToast: (msg: string | null) => void
-  setAiLayoutProgress: (
-    p: { pass: number; total_passes: number; phase: string; message: string } | null
-  ) => void
+  setAiLayoutProgress: (p: AiLayoutProgress | null) => void
+  appendAiLayoutProgress: (ev: AiLayoutProgressEvent) => void
+  resetAiLayoutStream: () => void
 }
 
 export function poseFromPosTarget(
@@ -123,6 +145,7 @@ export const useStore = create<AppState>((set) => ({
   capturePendingLabel: null,
   toast: null,
   aiLayoutProgress: null,
+  aiLayoutPasses: [],
 
   setLayouts: (layouts) => set({ layouts }),
   setActiveLayoutId: (activeLayoutId) => set({ activeLayoutId }),
@@ -153,4 +176,39 @@ export const useStore = create<AppState>((set) => ({
     })),
   showToast: (toast) => set({ toast }),
   setAiLayoutProgress: (aiLayoutProgress) => set({ aiLayoutProgress }),
+  appendAiLayoutProgress: (ev) =>
+    set((s) => {
+      const progress: AiLayoutProgress = {
+        pass: ev.pass,
+        total_passes: ev.total_passes,
+        phase: ev.phase,
+        message: ev.message,
+      }
+      const hasContent = Boolean(ev.thought_delta || ev.output_delta || ev.event_log)
+      if (!hasContent) {
+        return { aiLayoutProgress: progress }
+      }
+      const next = [...s.aiLayoutPasses]
+      const idx = next.findIndex((entry) => entry.pass === ev.pass)
+      if (idx === -1) {
+        next.push({
+          pass: ev.pass,
+          total_passes: ev.total_passes,
+          thoughts: ev.thought_delta || '',
+          output: ev.output_delta || '',
+          events: ev.event_log ? [ev.event_log] : [],
+        })
+      } else {
+        const cur = next[idx]
+        next[idx] = {
+          ...cur,
+          total_passes: ev.total_passes,
+          thoughts: ev.thought_delta ? cur.thoughts + ev.thought_delta : cur.thoughts,
+          output: ev.output_delta ? cur.output + ev.output_delta : cur.output,
+          events: ev.event_log ? [...cur.events, ev.event_log] : cur.events,
+        }
+      }
+      return { aiLayoutProgress: progress, aiLayoutPasses: next }
+    }),
+  resetAiLayoutStream: () => set({ aiLayoutPasses: [] }),
 }))

@@ -83,7 +83,7 @@ def _stream_gemini_text_sync(
     model: str,
     messages: list[dict[str, Any]],
     thinking_level: str = "HIGH",
-    on_progress: Callable[[str, int, int, float], None] | None = None,
+    on_progress: Callable[[str, int, int, float, str, str], None] | None = None,
 ) -> str:
     """Stream Gemini response with configurable ThinkingLevel so TCP stays alive & live progress flows."""
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
@@ -117,6 +117,8 @@ def _stream_gemini_text_sync(
         thought_chars = 0
         out_parts: list[str] = []
         out_chars = 0
+        pending_thought: list[str] = []
+        pending_out: list[str] = []
         last_emit = 0.0
         finish_reason = ""
 
@@ -138,15 +140,21 @@ def _stream_gemini_text_sync(
                         continue
                     if getattr(part, "thought", False):
                         thought_chars += len(txt)
+                        pending_thought.append(txt)
                     else:
                         out_parts.append(txt)
                         out_chars += len(txt)
+                        pending_out.append(txt)
 
             now = time.monotonic()
-            if on_progress and (now - last_emit >= 0.75):
+            if on_progress and (pending_thought or pending_out) and (now - last_emit >= 0.35):
                 last_emit = now
                 phase = "writing" if out_chars > 0 else "thinking"
-                on_progress(phase, thought_chars, out_chars, now - t0)
+                t_delta = "".join(pending_thought)
+                o_delta = "".join(pending_out)
+                pending_thought.clear()
+                pending_out.clear()
+                on_progress(phase, thought_chars, out_chars, now - t0, t_delta, o_delta)
 
         full_text = "".join(out_parts).strip()
         print(
@@ -155,7 +163,9 @@ def _stream_gemini_text_sync(
             flush=True,
         )
         if on_progress:
-            on_progress("received", thought_chars, len(full_text), time.monotonic() - t0)
+            t_delta = "".join(pending_thought)
+            o_delta = "".join(pending_out)
+            on_progress("received", thought_chars, len(full_text), time.monotonic() - t0, t_delta, o_delta)
         return full_text, finish_reason
 
     level_map = {
@@ -243,21 +253,35 @@ async def generate_layout_variant_with_gemini(
     loop = asyncio.get_running_loop()
     total_passes = max_repair_attempts + 1
 
-    def emit(message: str, pass_num: int, phase: str) -> None:
-        print(f"[ai_layout] Pass {pass_num}/{total_passes} ({chosen_model}): {message}", flush=True)
+    last_log_t = 0.0
+
+    def emit(
+        message: str,
+        pass_num: int,
+        phase: str,
+        *,
+        thought_delta: str = "",
+        output_delta: str = "",
+        event_log: str = "",
+        log_console: bool = True,
+    ) -> None:
+        if log_console:
+            print(f"[ai_layout] Pass {pass_num}/{total_passes} ({chosen_model}): {message}", flush=True)
         if broadcast is not None:
-            asyncio.run_coroutine_threadsafe(
-                broadcast(
-                    {
-                        "type": "ai_layout_progress",
-                        "pass": pass_num,
-                        "total_passes": total_passes,
-                        "phase": phase,
-                        "message": message,
-                    }
-                ),
-                loop,
-            )
+            payload: dict[str, Any] = {
+                "type": "ai_layout_progress",
+                "pass": pass_num,
+                "total_passes": total_passes,
+                "phase": phase,
+                "message": message,
+            }
+            if thought_delta:
+                payload["thought_delta"] = thought_delta
+            if output_delta:
+                payload["output_delta"] = output_delta
+            if event_log:
+                payload["event_log"] = event_log
+            asyncio.run_coroutine_threadsafe(broadcast(payload), loop)
 
     messages: list[dict[str, Any]] = [{"role": "user", "text": initial_prompt}]
     last_compiled: CompiledLayout | None = None
@@ -268,26 +292,52 @@ async def generate_layout_variant_with_gemini(
 
     for attempt in range(total_passes):
         attempts = attempt + 1
-        emit(
+        start_msg = (
             f"Thinking through spatial layout changes ({thinking_level.upper()} thinking)…"
             if attempt == 0
-            else "Repairing geometry / validation warnings…",
-            attempts,
-            "thinking",
+            else "Repairing geometry / validation warnings…"
         )
+        emit(start_msg, attempts, "thinking", event_log=start_msg)
 
-        def on_stream_progress(phase: str, thought_chars: int, out_chars: int, elapsed: float) -> None:
+        def on_stream_progress(
+            phase: str,
+            thought_chars: int,
+            out_chars: int,
+            elapsed: float,
+            thought_delta: str,
+            output_delta: str,
+        ) -> None:
+            nonlocal last_log_t
+            now = time.monotonic()
+            should_log = (now - last_log_t >= 2.0) or phase == "received"
+            if should_log:
+                last_log_t = now
             if phase == "thinking":
                 emit(
                     f"Thinking deeply… ({elapsed:.0f}s · {thought_chars:,} thought chars)",
                     attempts,
                     "thinking",
+                    thought_delta=thought_delta,
+                    output_delta=output_delta,
+                    log_console=should_log,
                 )
             elif phase == "writing":
                 emit(
                     f"Writing updated YAML… ({elapsed:.0f}s · {out_chars:,} chars)",
                     attempts,
                     "writing",
+                    thought_delta=thought_delta,
+                    output_delta=output_delta,
+                    log_console=should_log,
+                )
+            elif phase == "received" and (thought_delta or output_delta):
+                emit(
+                    f"Received response ({elapsed:.0f}s · {out_chars:,} chars)",
+                    attempts,
+                    "writing",
+                    thought_delta=thought_delta,
+                    output_delta=output_delta,
+                    log_console=False,
                 )
 
         raw_reply = await asyncio.to_thread(
@@ -298,7 +348,12 @@ async def generate_layout_variant_with_gemini(
         if summary:
             last_summary = summary
 
-        emit("Validating YAML & Shapely room/wall geometry…", attempts, "validating")
+        emit(
+            "Validating YAML & Shapely room/wall geometry…",
+            attempts,
+            "validating",
+            event_log="Validating YAML & Shapely room/wall geometry…",
+        )
 
         # 1. Validate YAML & Pydantic schema
         try:
@@ -309,7 +364,8 @@ async def generate_layout_variant_with_gemini(
             spec = LayoutSpec.model_validate(raw_obj)
             compiled = compile_layout(spec)
         except Exception as exc:
-            emit(f"Validation error: {str(exc)[:140]}", attempts, "repairing")
+            err_snippet = f"Validation error: {str(exc)[:240]}"
+            emit(err_snippet, attempts, "repairing", event_log=err_snippet)
             if attempt < max_repair_attempts:
                 messages.append(
                     {
@@ -333,6 +389,7 @@ async def generate_layout_variant_with_gemini(
                 f"Found {len(compiled.metrics.warnings)} geometry warning(s); starting self-repair pass…",
                 attempts,
                 "repairing",
+                event_log=f"Geometry warnings ({len(compiled.metrics.warnings)}):\n{warn_txt}",
             )
             messages.append(
                 {
@@ -354,7 +411,8 @@ async def generate_layout_variant_with_gemini(
         last_spec.id = new_id
 
     saved_compiled = store.save_spec(last_spec)
-    emit(f"Saved '{new_id}' cleanly in {time.monotonic() - t_total:.1f}s!", attempts, "done")
+    done_msg = f"Saved '{new_id}' cleanly in {time.monotonic() - t_total:.1f}s!"
+    emit(done_msg, attempts, "done", event_log=done_msg)
 
     return {
         "id": new_id,
