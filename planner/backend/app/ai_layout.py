@@ -82,9 +82,10 @@ def _make_unique_layout_id(store: LayoutStore, base_id: str, requested_name: str
 def _stream_gemini_text_sync(
     model: str,
     messages: list[dict[str, Any]],
+    thinking_level: str = "HIGH",
     on_progress: Callable[[str, int, int, float], None] | None = None,
 ) -> str:
-    """Stream Gemini response with ThinkingLevel.HIGH so TCP stays alive & live progress flows."""
+    """Stream Gemini response with configurable ThinkingLevel so TCP stays alive & live progress flows."""
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError(
@@ -94,7 +95,7 @@ def _stream_gemini_text_sync(
     from google import genai
     from google.genai import types
 
-    # 15-minute HTTP timeout (900,000 ms) so HIGH-thinking passes never time out prematurely
+    # 15-minute HTTP timeout (900,000 ms) so deep thinking passes never time out prematurely
     client = genai.Client(
         api_key=api_key,
         http_options=types.HttpOptions(timeout=900_000),
@@ -105,16 +106,19 @@ def _stream_gemini_text_sync(
     ]
     sys_instruction = (
         "You are an expert Japanese residential architect editing declarative house-layout YAML files. "
+        "Plan the updated coordinates decisively and concisely—do NOT loop endlessly re-checking arithmetic in thoughts, "
+        "because our backend Shapely validator will automatically catch and report any overlap or wall-snap mismatch on the next pass. "
         "Always output a brief 1–2 sentence summary of what you changed, followed by the COMPLETE, valid updated YAML "
         "inside a single ```yaml ... ``` code block. Do not omit untouched rooms, openings, furniture, or cameras unless asked."
     )
 
-    def _consume(cfg: types.GenerateContentConfig) -> str:
+    def _consume(cfg: types.GenerateContentConfig) -> tuple[str, str]:
         t0 = time.monotonic()
         thought_chars = 0
         out_parts: list[str] = []
         out_chars = 0
         last_emit = 0.0
+        finish_reason = ""
 
         for chunk in client.models.generate_content_stream(
             model=model,
@@ -123,6 +127,9 @@ def _stream_gemini_text_sync(
         ):
             candidates = getattr(chunk, "candidates", None) or []
             for cand in candidates:
+                fr = getattr(cand, "finish_reason", None)
+                if fr:
+                    finish_reason = str(fr)
                 content = getattr(cand, "content", None)
                 parts = getattr(content, "parts", None) or []
                 for part in parts:
@@ -142,37 +149,54 @@ def _stream_gemini_text_sync(
                 on_progress(phase, thought_chars, out_chars, now - t0)
 
         full_text = "".join(out_parts).strip()
+        print(
+            f"[ai_layout] Stream finished in {time.monotonic() - t0:.1f}s "
+            f"(thoughts={thought_chars:,} chars, output={len(full_text):,} chars, finish_reason={finish_reason})",
+            flush=True,
+        )
         if on_progress:
             on_progress("received", thought_chars, len(full_text), time.monotonic() - t0)
-        return full_text
+        return full_text, finish_reason
 
+    level_map = {
+        "LOW": types.ThinkingLevel.LOW,
+        "MEDIUM": types.ThinkingLevel.MEDIUM,
+        "HIGH": types.ThinkingLevel.HIGH,
+    }
+    chosen_level = level_map.get(thinking_level.upper(), types.ThinkingLevel.HIGH)
+
+    # Note: Keep default temperature (1.0) for Gemini thinking models to avoid repetitive thinking loops.
     primary_cfg = types.GenerateContentConfig(
         system_instruction=sys_instruction,
-        temperature=0.25,
+        max_output_tokens=65536,
         thinking_config=types.ThinkingConfig(
-            thinking_level=types.ThinkingLevel.HIGH,
+            thinking_level=chosen_level,
             include_thoughts=True,
         ),
     )
     try:
-        full_text = _consume(primary_cfg)
+        full_text, finish_reason = _consume(primary_cfg)
     except Exception as exc:
         err_low = str(exc).lower()
         if "thinking_level" in err_low or "thinkinglevel" in err_low:
+            budget_map = {"LOW": 2048, "MEDIUM": 6144, "HIGH": 12288}
             fallback_cfg = types.GenerateContentConfig(
                 system_instruction=sys_instruction,
-                temperature=0.25,
+                max_output_tokens=65536,
                 thinking_config=types.ThinkingConfig(
-                    thinking_budget=8192,
+                    thinking_budget=budget_map.get(thinking_level.upper(), 8192),
                     include_thoughts=True,
                 ),
             )
-            full_text = _consume(fallback_cfg)
+            full_text, finish_reason = _consume(fallback_cfg)
         else:
             raise
 
     if not full_text:
-        raise RuntimeError("Gemini returned an empty response.")
+        raise RuntimeError(
+            f"Gemini returned no YAML output (finish_reason={finish_reason or 'unknown'}). "
+            "Try lowering Thinking Level to MEDIUM or choosing another model."
+        )
     return full_text
 
 
@@ -182,6 +206,7 @@ async def generate_layout_variant_with_gemini(
     instruction: str,
     new_title: str = "",
     model: str | None = None,
+    thinking_level: str = "HIGH",
     max_repair_attempts: int = 2,
     broadcast: Callable[[dict], Awaitable[None]] | None = None,
 ) -> dict[str, Any]:
@@ -244,7 +269,7 @@ async def generate_layout_variant_with_gemini(
     for attempt in range(total_passes):
         attempts = attempt + 1
         emit(
-            "Thinking through spatial layout changes (HIGH thinking)…"
+            f"Thinking through spatial layout changes ({thinking_level.upper()} thinking)…"
             if attempt == 0
             else "Repairing geometry / validation warnings…",
             attempts,
@@ -266,7 +291,7 @@ async def generate_layout_variant_with_gemini(
                 )
 
         raw_reply = await asyncio.to_thread(
-            _stream_gemini_text_sync, chosen_model, messages, on_stream_progress
+            _stream_gemini_text_sync, chosen_model, messages, thinking_level, on_stream_progress
         )
         messages.append({"role": "model", "text": raw_reply})
         yaml_str, summary = _extract_yaml_and_summary(raw_reply)

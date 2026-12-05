@@ -42,6 +42,10 @@ export const LayoutEditorModal: React.FC = () => {
   const [model, setModel] = useState<string>(
     () => localStorage.getItem('house_studio_gemini_text_model') || ''
   )
+  const [thinkingLevel, setThinkingLevel] = useState<'LOW' | 'MEDIUM' | 'HIGH'>(() => {
+    const saved = localStorage.getItem('house_studio_ai_thinking')
+    return saved === 'LOW' || saved === 'MEDIUM' || saved === 'HIGH' ? saved : 'HIGH'
+  })
   const [maxRetries, setMaxRetries] = useState<number>(() => {
     const saved = Number(localStorage.getItem('house_studio_ai_retries'))
     return Number.isInteger(saved) && saved >= 0 && saved <= 5 ? saved : 2
@@ -108,6 +112,7 @@ export const LayoutEditorModal: React.FC = () => {
         instruction: instruction.trim(),
         new_title: newTitle.trim(),
         model,
+        thinking_level: thinkingLevel,
         max_retries: maxRetries,
       })
       const list = await fetchLayouts()
@@ -269,33 +274,52 @@ export const LayoutEditorModal: React.FC = () => {
                   </button>
                 </div>
 
-                <div className="flex items-center gap-1.5 shrink-0">
-                  <label className="text-[11px] text-[#a5aea7] whitespace-nowrap">
-                    Self-repair retries
-                  </label>
-                  <select
-                    value={maxRetries}
-                    onChange={(e) => {
-                      const val = Number(e.target.value)
-                      setMaxRetries(val)
-                      localStorage.setItem('house_studio_ai_retries', String(val))
-                    }}
-                    disabled={generating}
-                    className="px-2.5 py-2 rounded-lg bg-[#161817] border border-[#363c38] text-xs text-[#e5dfd5] font-mono focus:outline-none focus:border-[#c89662]"
-                    title="Maximum automatic geometry/validation self-repair round trips"
-                  >
-                    {[0, 1, 2, 3, 4, 5].map((n) => (
-                      <option key={n} value={n}>
-                        {n}
-                      </option>
-                    ))}
-                  </select>
+                <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-1.5">
+                    <label className="text-[11px] text-[#a5aea7] whitespace-nowrap">Thinking</label>
+                    <select
+                      value={thinkingLevel}
+                      onChange={(e) => {
+                        const val = e.target.value as 'LOW' | 'MEDIUM' | 'HIGH'
+                        setThinkingLevel(val)
+                        localStorage.setItem('house_studio_ai_thinking', val)
+                      }}
+                      disabled={generating}
+                      className="px-2 py-2 rounded-lg bg-[#161817] border border-[#363c38] text-xs text-[#e5dfd5] focus:outline-none focus:border-[#c89662]"
+                      title="Gemini reasoning effort (MEDIUM is faster; HIGH thinks deepest)"
+                    >
+                      <option value="LOW">LOW</option>
+                      <option value="MEDIUM">MEDIUM</option>
+                      <option value="HIGH">HIGH</option>
+                    </select>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <label className="text-[11px] text-[#a5aea7] whitespace-nowrap">Retries</label>
+                    <select
+                      value={maxRetries}
+                      onChange={(e) => {
+                        const val = Number(e.target.value)
+                        setMaxRetries(val)
+                        localStorage.setItem('house_studio_ai_retries', String(val))
+                      }}
+                      disabled={generating}
+                      className="px-2 py-2 rounded-lg bg-[#161817] border border-[#363c38] text-xs text-[#e5dfd5] font-mono focus:outline-none focus:border-[#c89662]"
+                      title="Maximum automatic geometry/validation self-repair round trips"
+                    >
+                      {[0, 1, 2, 3, 4, 5].map((n) => (
+                        <option key={n} value={n}>
+                          {n}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               </div>
 
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] text-[#8d968f]">
-                  Thinking level: <b className="text-[#c7d1c9]">HIGH</b> · Max{' '}
+                  Thinking: <b className="text-[#c7d1c9]">{thinkingLevel}</b> · Max{' '}
                   {maxRetries + 1} pass{maxRetries > 0 ? 'es' : ''}
                 </span>
                 <button

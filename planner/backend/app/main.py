@@ -116,6 +116,7 @@ class AiLayoutEditRequest(BaseModel):
     instruction: str
     new_title: str = ""
     model: Optional[str] = None
+    thinking_level: str = "HIGH"
     max_retries: int = Field(default=2, ge=0, le=5)
 
 
@@ -128,6 +129,7 @@ async def api_ai_edit_layout(layout_id: str, payload: AiLayoutEditRequest):
             instruction=payload.instruction,
             new_title=payload.new_title,
             model=payload.model,
+            thinking_level=payload.thinking_level,
             max_repair_attempts=payload.max_retries,
             broadcast=hub.broadcast,
         )
