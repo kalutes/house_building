@@ -23,12 +23,6 @@ import {
 } from '../api'
 import { useStore } from '../store'
 
-const QUICK_PROMPTS = [
-  'Create a compact ~155 m² variant by trimming the living/kitchen wing width and bedroom sizes while keeping the courtyard deck and one-car garage.',
-  'Widen the inward courtyard by 1.0 m for more garden sunlight while keeping the flat road-facing entry and garage.',
-  'Shrink the plot to ~250 m² (14.5 × 17.2 m) and adjust the U-shaped house footprint to stay under 50% building coverage.',
-]
-
 export const LayoutEditorModal: React.FC = () => {
   const open = useStore((s) => s.layoutModalOpen)
   const setOpen = useStore((s) => s.setLayoutModalOpen)
@@ -223,23 +217,6 @@ export const LayoutEditorModal: React.FC = () => {
                 placeholder="e.g., Shrink total house area to ~155 m² by narrowing the living wing, making the kids' bedrooms 9.5 m² each, and adjusting the plot to 260 m²..."
                 className="w-full px-3 py-2.5 rounded-xl bg-[#161817] border border-[#363c38] text-xs text-[#f2ece3] placeholder:text-[#6f7871] focus:outline-none focus:border-[#c89662] leading-relaxed resize-none"
               />
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {QUICK_PROMPTS.map((qp, idx) => (
-                  <button
-                    key={idx}
-                    type="button"
-                    disabled={generating}
-                    onClick={() => setInstruction(qp)}
-                    className="text-[10px] px-2 py-1 rounded-md bg-[#252927] hover:bg-[#313734] text-[#c5cdc7] border border-[#373d39] cursor-pointer text-left"
-                  >
-                    {idx === 0
-                      ? '✨ Compact ~155 m²'
-                      : idx === 1
-                        ? '🌿 Wider courtyard (+1 m)'
-                        : '📐 Tight 250 m² plot'}
-                  </button>
-                ))}
-              </div>
             </div>
 
             {/* Dynamic Text Model Picker + Submit */}
