@@ -98,6 +98,88 @@ export interface RoofSlab {
   material: string
 }
 
+export interface RoofConfig {
+  style: 'flat' | 'gable' | 'shed'
+  pitch_deg: number
+  ridge_axis: 'x' | 'y'
+  ridge_ratio: number
+  shed_high_side: 'north' | 'south' | 'east' | 'west'
+  lower_pitch_deg: number
+}
+
+export interface SolarConfig {
+  enabled: boolean
+  panel_w: number
+  panel_h: number
+  panel_watts: number
+  panel_gap: number
+  edge_setback: number
+  orientation: 'auto' | 'portrait' | 'landscape'
+  include_lower_roofs: boolean
+  include_north_slope: boolean
+}
+
+export interface SlopedRoofPlane {
+  id: string
+  label: string
+  center: [number, number, number]
+  width: number
+  slope_length: number
+  thickness: number
+  azimuth_deg: number
+  pitch_deg: number
+  u_axis: [number, number, number]
+  v_axis: [number, number, number]
+  normal: [number, number, number]
+  is_lower: boolean
+  area_m2: number
+}
+
+export interface GableWall {
+  id: string
+  points_3d: [number, number, number][]
+  normal: [number, number, number]
+  thickness: number
+  exterior_material: 'cedar' | 'charcoal' | 'plaster'
+}
+
+export interface SolarPanel3D {
+  id: string
+  plane_id: string
+  center: [number, number, number]
+  width: number
+  height: number
+  u_axis: [number, number, number]
+  v_axis: [number, number, number]
+  normal: [number, number, number]
+}
+
+export interface SolarPlaneSummary {
+  plane_id: string
+  label: string
+  azimuth_deg: number
+  pitch_deg: number
+  orientation: string
+  panel_count: number
+  kw_dc: number
+  annual_kwh: number
+  roof_area_m2: number
+}
+
+export interface SolarSummary {
+  enabled: boolean
+  panel_count: number
+  total_kw_dc: number
+  estimated_annual_kwh: number
+  panel_watts: number
+  panel_w: number
+  panel_h: number
+  edge_setback: number
+  usable_roof_m2: number
+  planes: SolarPlaneSummary[]
+  panels: SolarPanel3D[]
+}
+
 export interface CameraBookmark {
   id: string
   name: string
@@ -136,6 +218,10 @@ export interface LayoutSpec {
   title: string
   description: string
   courtyard_rect?: RectBox | null
+  exterior_material?: 'charcoal' | 'plaster' | 'cedar'
+  eave_overhang?: number
+  roof?: RoofConfig
+  solar?: SolarConfig
   plot: PlotSpec
   cameras: CameraBookmark[]
   sun: { month: number; hour: number }
@@ -145,6 +231,9 @@ export interface CompiledLayout {
   spec: LayoutSpec
   levels: LevelGeometry[]
   roofs: RoofSlab[]
+  sloped_roofs?: SlopedRoofPlane[]
+  gable_walls?: GableWall[]
+  solar?: SolarSummary
   metrics: LayoutMetrics
 }
 

@@ -1,4 +1,11 @@
-import type { CompiledLayout, LayoutSummary, SnapshotMeta, SpecDoc } from './types'
+import type {
+  CompiledLayout,
+  LayoutSummary,
+  RoofConfig,
+  SnapshotMeta,
+  SolarConfig,
+  SpecDoc,
+} from './types'
 
 export async function fetchDocs(): Promise<SpecDoc[]> {
   const res = await fetch('/api/docs')
@@ -90,6 +97,27 @@ export async function requestAiLayoutEdit(
       // ignore json parse failure
     }
     throw new Error(detail)
+  }
+  return res.json()
+}
+
+export async function simulateRoofSolar(
+  layoutId: string,
+  payload: {
+    roof: RoofConfig
+    solar: SolarConfig
+    eave_overhang?: number
+    save?: boolean
+  }
+): Promise<CompiledLayout> {
+  const res = await fetch(`/api/layouts/${encodeURIComponent(layoutId)}/simulate`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({ detail: `Simulation failed (${res.status})` }))
+    throw new Error(err.detail || `Simulation failed (${res.status})`)
   }
   return res.json()
 }

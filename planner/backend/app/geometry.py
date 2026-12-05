@@ -21,6 +21,7 @@ from .schema import (
     RoofSlab,
     WallOpeningCut,
 )
+from .solar_roof import build_sloped_roofs_and_solar, roof_ceiling_height_at
 
 EPS = 1e-4
 
@@ -531,4 +532,61 @@ def compile_layout(spec: LayoutSpec) -> CompiledLayout:
         warnings=warnings,
     )
 
-    return CompiledLayout(spec=spec, levels=compiled_levels, roofs=roofs, metrics=metrics)
+    # Identify highest non-loft level (e.g., 2F) for sloped roof & loft wall capping
+    upper_main_idx = 0
+    for idx, lvl in enumerate(spec.levels):
+        if not lvl.is_loft:
+            upper_main_idx = idx
+
+    # When a gable/shed roof encloses the attic loft, skip void exterior walls & cap loft knee walls under the roof slope
+    if spec.roof.style in ("gable", "shed") and upper_main_idx < len(spec.levels):
+        upper_lvl = spec.levels[upper_main_idx]
+        upper_shell = shells.get(upper_lvl.id)
+        if upper_shell is not None and not upper_shell.is_empty:
+            upper_bounds = upper_shell.bounds
+            z_wall = upper_lvl.elevation + upper_lvl.height
+            for lg, lvl in zip(compiled_levels, spec.levels):
+                if not lg.is_loft:
+                    continue
+                # Build union of non-void rooms (actual loft floor) so void_loft walls don't box out the sloped ceiling
+                non_void_polys = [
+                    Polygon(r.polygon) for r in lg.rooms if r.enclosed and r.kind != "void"
+                ]
+                loft_solid = unary_union(non_void_polys).buffer(0.06) if non_void_polys else None
+                filtered_walls: list[DerivedWall] = []
+                for w in lg.walls:
+                    mx, my = (w.x1 + w.x2) / 2.0, (w.y1 + w.y2) / 2.0
+                    # Drop exterior walls belonging purely to void_loft
+                    if loft_solid is not None and not loft_solid.contains(Point(mx, my)):
+                        continue
+                    # Cap knee wall height cleanly under the sloped roof underside (checking both endpoints & midpoint)
+                    h_caps = []
+                    for px, py in ((w.x1, w.y1), (mx, my), (w.x2, w.y2)):
+                        rc = roof_ceiling_height_at(px, py, spec, upper_bounds, z_wall)
+                        if rc is not None:
+                            h_caps.append(rc - lg.elevation - 0.03)
+                    if h_caps:
+                        capped_h = max(0.35, min(w.height, min(h_caps)))
+                        w.height = round(capped_h, 3)
+                        w.kind = "interior"
+                        w.thickness = 0.12
+                        w.exterior_material = "plaster"
+                    filtered_walls.append(w)
+                lg.walls = filtered_walls
+
+    roofs, sloped_roofs, gable_walls, solar_summary = build_sloped_roofs_and_solar(
+        spec=spec,
+        shells=shells,
+        flat_roofs=roofs,
+        upper_main_idx=upper_main_idx,
+    )
+
+    return CompiledLayout(
+        spec=spec,
+        levels=compiled_levels,
+        roofs=roofs,
+        sloped_roofs=sloped_roofs,
+        gable_walls=gable_walls,
+        solar=solar_summary,
+        metrics=metrics,
+    )

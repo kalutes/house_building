@@ -29,7 +29,7 @@ COORDINATE & SCHEMA RULES (ALL UNITS IN METERS):
   - Outdoor spaces (`kind: deck`, `balcony`, `courtyard`) are NOT enclosed; walls are only generated around enclosed rooms (`living`, `kitchen`, `bed`, `work`, `wet`, `circulation`, `storage`, `garage`).
 - Room kinds: living | kitchen | bed | work | wet | circulation | storage | garage | deck | balcony | courtyard | void.
 - Floor materials: oak | cherry | hinoki | tatami | tile | stone | concrete | cedar_deck | grass | none.
-- Optional top-level style fields: `exterior_material: charcoal | plaster | cedar`, `eave_overhang: 0.28..0.90`.
+- Optional top-level style fields: `exterior_material: charcoal | plaster | cedar`, `eave_overhang: 0.28..0.90`, `roof: {style: flat | gable | shed, pitch_deg: 18, ridge_axis: x | y, ridge_ratio: 0.44, shed_high_side: north}`, `solar: {enabled: true, panel_watts: 435, edge_setback: 0.35, orientation: auto | portrait | landscape, include_lower_roofs: false, include_north_slope: false}`.
 - Optional level field: `is_loft: true` for low-ceiling attic storage lofts (excluded from house floor area & FAR).
 - Optional room fields: `floor_elevation: 0.22` (for raised koagari tatami platforms/steps), `open_to_below: true` (for stairs & double-height `void` 吹抜), `covered: true` (for covered porches/engawa under lower eaves), `railing_edges: [north, south, east, west]`, `railing_style: glass | wood_slats`.
 - Each room defines EITHER `rect: [x, y, width, depth]` OR `polygon: [[x1, y1], [x2, y2], ...]`.

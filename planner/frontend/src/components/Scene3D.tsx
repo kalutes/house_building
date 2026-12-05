@@ -1,6 +1,15 @@
 import React, { useMemo } from 'react'
 import * as THREE from 'three'
-import type { CompiledLayout, DerivedRoom, DerivedWall, LevelGeometry, RoofSlab } from '../types'
+import type {
+  CompiledLayout,
+  DerivedRoom,
+  DerivedWall,
+  GableWall,
+  LevelGeometry,
+  RoofSlab,
+  SlopedRoofPlane,
+  SolarPanel3D,
+} from '../types'
 import type { CutawayMode } from '../store'
 import { getMaterialPalette, type MaterialPalette } from './Materials'
 import { Furniture3D } from './Furniture3D'
@@ -377,6 +386,120 @@ function WallMesh({
   )
 }
 
+function basisQuaternion(
+  uAxis: [number, number, number],
+  vAxis: [number, number, number],
+  normal: [number, number, number]
+): THREE.Quaternion {
+  const u = new THREE.Vector3(...uAxis).normalize()
+  const n = new THREE.Vector3(...normal).normalize()
+  const negV = new THREE.Vector3(...vAxis).normalize().negate()
+  const m = new THREE.Matrix4().makeBasis(u, n, negV)
+  return new THREE.Quaternion().setFromRotationMatrix(m)
+}
+
+function SlopedRoofMesh({ plane, palette }: { plane: SlopedRoofPlane; palette: MaterialPalette }) {
+  const { pos, quat, mats } = useMemo(() => {
+    const q = basisQuaternion(plane.u_axis, plane.v_axis, plane.normal)
+    const c = new THREE.Vector3(...plane.center)
+    const n = new THREE.Vector3(...plane.normal).normalize()
+    c.addScaledVector(n, plane.thickness / 2)
+    // BoxGeometry faces: [+X, -X, +Y (top slate), -Y (warm cedar soffit), +Z, -Z]
+    const materials = [
+      palette.slateRoof,
+      palette.slateRoof,
+      palette.slateRoof,
+      palette.soffitWood,
+      palette.slateRoof,
+      palette.slateRoof,
+    ]
+    return { pos: [c.x, c.y, c.z] as [number, number, number], quat: q, mats: materials }
+  }, [plane, palette.slateRoof, palette.soffitWood])
+
+  return (
+    <mesh position={pos} quaternion={quat} material={mats} castShadow receiveShadow>
+      <boxGeometry args={[plane.width, plane.thickness, plane.slope_length]} />
+    </mesh>
+  )
+}
+
+function GableWallMesh({ wall, palette }: { wall: GableWall; palette: MaterialPalette }) {
+  const { geom, pos, quat, mats } = useMemo(() => {
+    const pts = wall.points_3d.map((p) => new THREE.Vector3(...p))
+    const origin = pts[0].clone()
+    const n = new THREE.Vector3(...wall.normal).normalize()
+    const up = new THREE.Vector3(0, 1, 0)
+    // Orthonormal 2D frame (u along wall horizontal, v = up, z = outward normal)
+    const u = new THREE.Vector3().crossVectors(up, n).normalize()
+    const v = up.clone()
+
+    const shape = new THREE.Shape()
+    pts.forEach((p, idx) => {
+      const rel = p.clone().sub(origin)
+      const lx = rel.dot(u)
+      const ly = rel.dot(v)
+      if (idx === 0) shape.moveTo(lx, ly)
+      else shape.lineTo(lx, ly)
+    })
+    shape.closePath()
+
+    const extrude = new THREE.ExtrudeGeometry(shape, { depth: wall.thickness, bevelEnabled: false })
+    // Shift so wall is centered on its structural centerline
+    extrude.translate(0, 0, -wall.thickness / 2)
+
+    const m = new THREE.Matrix4().makeBasis(u, v, n)
+    const q = new THREE.Quaternion().setFromRotationMatrix(m)
+
+    const extMat =
+      wall.exterior_material === 'cedar'
+        ? palette.cedar
+        : wall.exterior_material === 'plaster'
+          ? palette.exteriorPlaster
+          : palette.charcoal
+
+    // ExtrudeGeometry uses group 0 for front/back faces, group 1 for sides
+    return {
+      geom: extrude,
+      pos: [origin.x, origin.y, origin.z] as [number, number, number],
+      quat: q,
+      mats: [extMat, extMat],
+    }
+  }, [wall, palette.cedar, palette.exteriorPlaster, palette.charcoal])
+
+  return <mesh geometry={geom} position={pos} quaternion={quat} material={mats} castShadow receiveShadow />
+}
+
+function SolarArrayMesh({ panels, palette }: { panels: SolarPanel3D[]; palette: MaterialPalette }) {
+  const prepared = useMemo(
+    () =>
+      panels.map((p) => {
+        const quat = basisQuaternion(p.u_axis, p.v_axis, p.normal)
+        return { p, quat }
+      }),
+    [panels]
+  )
+
+  return (
+    <group>
+      {prepared.map(({ p, quat }) => (
+        <group key={p.id} position={p.center} quaternion={quat}>
+          {/* Monocrystalline PV glass module */}
+          <mesh material={palette.solarPanel} castShadow receiveShadow>
+            <boxGeometry args={[p.width, 0.038, p.height]} />
+          </mesh>
+          {/* Low-profile aluminum mounting rails */}
+          <mesh position={[0, -0.035, -p.height * 0.28]} material={palette.frameDark}>
+            <boxGeometry args={[p.width * 0.94, 0.032, 0.035]} />
+          </mesh>
+          <mesh position={[0, -0.035, p.height * 0.28]} material={palette.frameDark}>
+            <boxGeometry args={[p.width * 0.94, 0.032, 0.035]} />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  )
+}
+
 function RoofMesh({ roof, palette }: { roof: RoofSlab; palette: MaterialPalette }) {
   const geom = useMemo(() => {
     const shape = makeShape(roof.polygon, roof.holes)
@@ -613,9 +736,23 @@ export const Scene3D: React.FC<Props> = ({ compiled, cutaway, selectedRoomId }) 
         ) : null
       )}
 
-      {/* Roofs */}
-      {showRoofs &&
-        compiled.roofs.map((roof) => <RoofMesh key={roof.id} roof={roof} palette={palette} />)}
+      {/* Roofs (flat slabs + sloped gable/shed planes + gable walls + solar PV panels) */}
+      {showRoofs && (
+        <group>
+          {compiled.roofs.map((roof) => (
+            <RoofMesh key={roof.id} roof={roof} palette={palette} />
+          ))}
+          {compiled.sloped_roofs?.map((plane) => (
+            <SlopedRoofMesh key={plane.id} plane={plane} palette={palette} />
+          ))}
+          {compiled.gable_walls?.map((gw) => (
+            <GableWallMesh key={gw.id} wall={gw} palette={palette} />
+          ))}
+          {compiled.solar?.enabled && compiled.solar.panels.length > 0 && (
+            <SolarArrayMesh panels={compiled.solar.panels} palette={palette} />
+          )}
+        </group>
+      )}
     </group>
   )
 }

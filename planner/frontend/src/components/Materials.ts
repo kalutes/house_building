@@ -50,6 +50,7 @@ export interface MaterialPalette {
   grass: THREE.MeshStandardMaterial
   slateRoof: THREE.MeshStandardMaterial
   soffitWood: THREE.MeshStandardMaterial
+  solarPanel: THREE.MeshStandardMaterial
   glass: THREE.MeshPhysicalMaterial
   frameDark: THREE.MeshStandardMaterial
   woodDoor: THREE.MeshStandardMaterial
@@ -330,6 +331,42 @@ export function getMaterialPalette(): MaterialPalette {
     0.85
   )
 
+  // 12. Sleek All-Black Monocrystalline Solar PV Module
+  const solarTex = makeCanvasTexture(
+    256,
+    384,
+    (ctx, w, h) => {
+      ctx.fillStyle = '#141c2b'
+      ctx.fillRect(0, 0, w, h)
+      // Subtle monocrystalline cell grid (6 x 10 half-cut cells)
+      ctx.strokeStyle = 'rgba(130, 165, 210, 0.28)'
+      ctx.lineWidth = 1.5
+      for (let i = 1; i < 6; i++) {
+        const x = (w / 6) * i
+        ctx.beginPath()
+        ctx.moveTo(x, 6)
+        ctx.lineTo(x, h - 6)
+        ctx.stroke()
+      }
+      for (let j = 1; j < 10; j++) {
+        const y = (h / 10) * j
+        ctx.beginPath()
+        ctx.moveTo(6, y)
+        ctx.lineTo(w - 6, y)
+        ctx.stroke()
+      }
+      // Subtle center busbar split
+      ctx.fillStyle = 'rgba(170, 195, 225, 0.35)'
+      ctx.fillRect(4, h / 2 - 1.5, w - 8, 3)
+      // Crisp anodized dark aluminum module frame
+      ctx.strokeStyle = '#333b44'
+      ctx.lineWidth = 10
+      ctx.strokeRect(5, 5, w - 10, h - 10)
+    },
+    1,
+    1
+  )
+
   cached = {
     oak: new THREE.MeshStandardMaterial({ map: oakTex, roughness: 0.62, metalness: 0.02 }),
     cherry: new THREE.MeshStandardMaterial({ map: cherryTex, roughness: 0.58, metalness: 0.02 }),
@@ -346,6 +383,7 @@ export function getMaterialPalette(): MaterialPalette {
     grass: new THREE.MeshStandardMaterial({ map: grassTex, roughness: 0.95, metalness: 0.0 }),
     slateRoof: new THREE.MeshStandardMaterial({ color: '#424744', roughness: 0.72, metalness: 0.16 }),
     soffitWood: new THREE.MeshStandardMaterial({ color: '#b88b5e', roughness: 0.78, metalness: 0.0 }),
+    solarPanel: new THREE.MeshStandardMaterial({ map: solarTex, roughness: 0.22, metalness: 0.32 }),
     glass: new THREE.MeshPhysicalMaterial({
       color: '#dceef5',
       transparent: true,

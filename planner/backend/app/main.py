@@ -20,8 +20,10 @@ from pydantic import BaseModel, Field
 from .ai_layout import generate_layout_variant_with_gemini
 from .ai_render import ai_render_status, render_snapshot_with_gemini
 from .docs_loader import load_all_docs
+from .geometry import compile_layout
 from .mcp_server import build_mcp_server
 from .renderer import HeadlessRenderer
+from .schema import RoofConfig, SolarConfig
 from .store import LayoutStore
 
 PLANNER_ROOT = Path(__file__).resolve().parents[2]
@@ -97,6 +99,33 @@ def api_get_layout(layout_id: str):
         return store.load_compiled(layout_id).model_dump()
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+
+
+class SimulateRoofSolarRequest(BaseModel):
+    roof: RoofConfig
+    solar: SolarConfig
+    eave_overhang: Optional[float] = None
+    save: bool = False
+
+
+@app.post("/api/layouts/{layout_id}/simulate")
+async def api_simulate_roof_solar(layout_id: str, payload: SimulateRoofSolarRequest):
+    """Instantly simulate sloped roof geometry & solar PV array size (optionally saving to YAML)."""
+    try:
+        spec = store.load_spec(layout_id)
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail=f"Layout '{layout_id}' not found")
+    updated = spec.model_copy(deep=True)
+    updated.roof = payload.roof
+    updated.solar = payload.solar
+    if payload.eave_overhang is not None:
+        updated.eave_overhang = max(0.05, min(1.5, float(payload.eave_overhang)))
+    if payload.save:
+        compiled = store.save_spec(updated)
+        await hub.broadcast({"type": "layout_updated", "layout_id": layout_id})
+    else:
+        compiled = compile_layout(updated)
+    return compiled.model_dump()
 
 
 @app.delete("/api/layouts/{layout_id}")

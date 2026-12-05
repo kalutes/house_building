@@ -16,6 +16,7 @@ import {
   Maximize2,
   Sparkles,
   Square,
+  Sun,
   Wand2,
 } from 'lucide-react'
 import { fetchCompiledLayout, fetchLayouts, fetchSnapshots } from './api'
@@ -25,6 +26,7 @@ import { Controls3D } from './components/Controls3D'
 import { Plan2D } from './components/Plan2D'
 import { SnapshotGalleryModal } from './components/SnapshotBar'
 import { LayoutEditorModal } from './components/LayoutEditorModal'
+import { RoofSolarPanel } from './components/RoofSolarPanel'
 import { DocsView } from './components/DocsView'
 
 function parseTriple(val: string | null): [number, number, number] | null {
@@ -43,6 +45,7 @@ export const App: React.FC = () => {
     params.get('tab') === 'docs' ? 'docs' : 'studio'
   )
   const [mobileStatsOpen, setMobileStatsOpen] = React.useState(false)
+  const [solarPanelOpen, setSolarPanelOpen] = React.useState(false)
   const setVirtualMove = useStore((s) => s.setVirtualMove)
   const cameraPose = useStore((s) => s.cameraPose)
 
@@ -330,6 +333,22 @@ export const App: React.FC = () => {
         {/* Center / Right Controls (shown in 3D Studio mode) */}
         {activeTab === 'studio' && (
         <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
+          {/* Solar & Roof Simulator toggle */}
+          <button
+            onClick={() => setSolarPanelOpen((v) => !v)}
+            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition ${
+              solarPanelOpen || compiled.solar?.enabled
+                ? 'bg-amber-500/20 text-amber-200 border-amber-400/50 font-semibold'
+                : 'bg-[#252826] text-[#c4cbc5] hover:text-white border-[#343935]'
+            }`}
+            title="Configure sloped roof & simulate solar PV array capacity"
+          >
+            <Sun className="w-3.5 h-3.5 text-amber-400" />
+            <span className="hidden sm:inline">
+              {compiled.solar?.enabled ? `${compiled.solar.total_kw_dc.toFixed(1)} kW` : 'Solar'}
+            </span>
+          </button>
+
           {/* Lock Mouse toggle for captive free-float look */}
           <button
             onClick={togglePointerLock}
@@ -664,6 +683,7 @@ export const App: React.FC = () => {
 
       <SnapshotGalleryModal />
       <LayoutEditorModal />
+      <RoofSolarPanel open={solarPanelOpen} onClose={() => setSolarPanelOpen(false)} />
     </div>
   )
 }

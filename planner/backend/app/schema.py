@@ -156,6 +156,27 @@ class SunConfig(BaseModel):
     hour: float = 13.5
 
 
+class RoofConfig(BaseModel):
+    style: Literal["flat", "gable", "shed"] = "flat"
+    pitch_deg: float = 18.0
+    ridge_axis: Literal["x", "y"] = "x"
+    ridge_ratio: float = 0.5
+    shed_high_side: Literal["north", "south", "east", "west"] = "north"
+    lower_pitch_deg: float = 7.0
+
+
+class SolarConfig(BaseModel):
+    enabled: bool = False
+    panel_w: float = 1.134
+    panel_h: float = 1.722
+    panel_watts: int = 435
+    panel_gap: float = 0.025
+    edge_setback: float = 0.35
+    orientation: Literal["auto", "portrait", "landscape"] = "auto"
+    include_lower_roofs: bool = False
+    include_north_slope: bool = False
+
+
 class LayoutSpec(BaseModel):
     id: str
     title: str
@@ -163,6 +184,8 @@ class LayoutSpec(BaseModel):
     courtyard_rect: Optional[RectBox] = None
     exterior_material: Literal["charcoal", "plaster", "cedar"] = "charcoal"
     eave_overhang: float = 0.28
+    roof: RoofConfig = Field(default_factory=RoofConfig)
+    solar: SolarConfig = Field(default_factory=SolarConfig)
     plot: PlotSpec = Field(default_factory=PlotSpec)
     levels: list[LevelSpec] = Field(default_factory=list)
     cameras: list[CameraBookmark] = Field(default_factory=list)
@@ -225,6 +248,67 @@ class RoofSlab(BaseModel):
     material: str = "slate_roof"
 
 
+class SlopedRoofPlane(BaseModel):
+    id: str
+    label: str
+    center: tuple[float, float, float]
+    width: float
+    slope_length: float
+    thickness: float = 0.24
+    azimuth_deg: float
+    pitch_deg: float
+    u_axis: tuple[float, float, float]
+    v_axis: tuple[float, float, float]
+    normal: tuple[float, float, float]
+    is_lower: bool = False
+    area_m2: float = 0.0
+
+
+class GableWall(BaseModel):
+    id: str
+    points_3d: list[tuple[float, float, float]]
+    normal: tuple[float, float, float]
+    thickness: float = 0.20
+    exterior_material: Literal["cedar", "charcoal", "plaster"] = "plaster"
+
+
+class SolarPanel3D(BaseModel):
+    id: str
+    plane_id: str
+    center: tuple[float, float, float]
+    width: float
+    height: float
+    u_axis: tuple[float, float, float]
+    v_axis: tuple[float, float, float]
+    normal: tuple[float, float, float]
+
+
+class SolarPlaneSummary(BaseModel):
+    plane_id: str
+    label: str
+    azimuth_deg: float
+    pitch_deg: float
+    orientation: str
+    panel_count: int
+    kw_dc: float
+    annual_kwh: int
+    roof_area_m2: float
+
+
+class SolarSummary(BaseModel):
+    enabled: bool = False
+    panel_count: int = 0
+    total_kw_dc: float = 0.0
+    estimated_annual_kwh: int = 0
+    panel_watts: int = 435
+    panel_w: float = 1.134
+    panel_h: float = 1.722
+    edge_setback: float = 0.35
+    usable_roof_m2: float = 0.0
+    planes: list[SolarPlaneSummary] = Field(default_factory=list)
+    panels: list[SolarPanel3D] = Field(default_factory=list)
+
+
 class LevelGeometry(BaseModel):
     id: str
     name: str
@@ -264,6 +348,9 @@ class CompiledLayout(BaseModel):
     spec: LayoutSpec
     levels: list[LevelGeometry]
     roofs: list[RoofSlab]
+    sloped_roofs: list[SlopedRoofPlane] = Field(default_factory=list)
+    gable_walls: list[GableWall] = Field(default_factory=list)
+    solar: SolarSummary = Field(default_factory=SolarSummary)
     metrics: LayoutMetrics
 
 
