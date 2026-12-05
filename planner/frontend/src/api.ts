@@ -39,3 +39,37 @@ export async function postSnapshot(payload: {
   if (!res.ok) throw new Error('Failed to save snapshot')
   return res.json()
 }
+
+export interface AiRenderStatus {
+  configured: boolean
+  default_model: string
+  models: Array<{ id: string; label: string }>
+}
+
+export async function fetchAiStatus(): Promise<AiRenderStatus> {
+  const res = await fetch('/api/ai/status')
+  if (!res.ok) throw new Error('Failed to check AI render status')
+  return res.json()
+}
+
+export async function requestAiRender(
+  snapshotId: string,
+  payload: { style_notes?: string; model?: string }
+): Promise<SnapshotMeta> {
+  const res = await fetch(`/api/snapshots/${encodeURIComponent(snapshotId)}/render`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) {
+    let detail = 'AI render failed'
+    try {
+      const err = await res.json()
+      if (err?.detail) detail = String(err.detail)
+    } catch {
+      // ignore json parse failure
+    }
+    throw new Error(detail)
+  }
+  return res.json()
+}

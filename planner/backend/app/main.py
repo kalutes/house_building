@@ -7,12 +7,17 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Optional
 
+from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+
+# Load optional local .env from repo root (ignored in git; TrueNAS passes env vars directly)
+load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from .ai_render import ai_render_status, render_snapshot_with_gemini
 from .docs_loader import load_all_docs
 from .mcp_server import build_mcp_server
 from .renderer import HeadlessRenderer
@@ -128,6 +133,55 @@ async def api_create_snapshot(payload: SnapshotCreatePayload):
     )
     await hub.broadcast({"type": "snapshot_updated", "snapshot_id": snap.id})
     return snap.model_dump()
+
+
+@app.get("/api/ai/status")
+def api_ai_status():
+    return ai_render_status()
+
+
+class ConceptRenderRequest(BaseModel):
+    style_notes: str = ""
+    model: Optional[str] = None
+
+
+@app.post("/api/snapshots/{snapshot_id}/render")
+async def api_render_snapshot_ai(snapshot_id: str, payload: ConceptRenderRequest):
+    try:
+        meta = store.get_snapshot(snapshot_id)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+    img_name = Path(meta["snapshot_url"]).name
+    img_path = store.snapshots_dir / img_name
+    if not img_path.exists():
+        raise HTTPException(status_code=404, detail="Snapshot image file missing on disk")
+
+    try:
+        img_bytes, ext, prompt, used_model = await render_snapshot_with_gemini(
+            image_path=img_path,
+            camera=meta.get("camera", {}),
+            style_notes=payload.style_notes,
+            model=payload.model,
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Gemini render failed: {exc}")
+
+    notes = f"Rendered in-app with {used_model}"
+    if payload.style_notes.strip():
+        notes += f" — {payload.style_notes.strip()}"
+
+    updated = store.attach_concept_render_bytes(
+        snapshot_id=snapshot_id,
+        image_bytes=img_bytes,
+        ext=ext,
+        prompt=prompt,
+        notes=notes,
+    )
+    await hub.broadcast({"type": "snapshot_updated", "snapshot_id": snapshot_id})
+    return updated
 
 
 @app.get("/api/render")

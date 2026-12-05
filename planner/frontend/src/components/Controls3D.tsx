@@ -264,7 +264,8 @@ export const Controls3D: React.FC<Props> = ({ isHeadlessRender = false }) => {
       .then((snap) => {
         const cur = useStore.getState().snapshots
         setSnapshots([snap, ...cur])
-        showToast(`Saved snapshot "${snap.id}" — ready for AI Concept Render!`)
+        useStore.getState().setGalleryOpen(true)
+        showToast(`Captured snapshot — click "Render with Gemini" to generate a photorealistic view!`)
         setTimeout(() => showToast(null), 4000)
       })
       .catch((err) => {

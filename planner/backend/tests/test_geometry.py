@@ -49,3 +49,16 @@ def test_local_private_layouts_when_present():
     if (private_docs / "overview.json").exists():
         docs = load_all_docs(docs_dir=private_docs)
         assert len(docs) >= 6
+
+
+def test_ai_render_prompt_and_status():
+    from app.ai_render import ai_render_status, build_architectural_prompt
+
+    status = ai_render_status()
+    assert "configured" in status
+    assert len(status["models"]) >= 3
+    ext_prompt = build_architectural_prompt({"mode": "orbit", "pos": [1, 10, 20]}, "golden hour")
+    assert "drone photograph" in ext_prompt and "golden hour" in ext_prompt
+    int_prompt = build_architectural_prompt({"mode": "walk", "pos": [3, 1.58, 8]})
+    assert "eye-level interior" in int_prompt
+

@@ -33,6 +33,9 @@ services:
     restart: unless-stopped
     ports:
       - "8420:8420"
+    environment:
+      - GEMINI_API_KEY=your-gemini-api-key # Enables one-click AI concept renders in Gallery
+      - GEMINI_IMAGE_MODEL=gemini-3.1-flash-image-preview
     volumes:
       - /mnt/tank/house-studio/docs:/data/docs:ro
       - /mnt/tank/house-studio/layouts:/data/layouts

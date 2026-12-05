@@ -167,3 +167,31 @@ class LayoutStore:
                 self._save_snapshots_index(entries)
                 return e
         raise FileNotFoundError(f"Snapshot '{snapshot_id}' not found")
+
+    def attach_concept_render_bytes(
+        self,
+        snapshot_id: str,
+        image_bytes: bytes,
+        ext: str = ".png",
+        prompt: str = "",
+        notes: str = "",
+    ) -> dict:
+        entries = self._load_snapshots_index()
+        for e in entries:
+            if e["id"] == snapshot_id:
+                idx = len(e.get("concept_renders", [])) + 1
+                clean_ext = ext if ext.startswith(".") else f".{ext}"
+                dst_name = f"{snapshot_id}_concept_{idx}{clean_ext}"
+                dst = self.snapshots_dir / dst_name
+                dst.write_bytes(image_bytes)
+                render_rec = {
+                    "id": f"concept_{idx}",
+                    "created_at": datetime.now(timezone.utc).isoformat(),
+                    "image_url": f"/snapshots/{dst_name}",
+                    "prompt": prompt,
+                    "notes": notes,
+                }
+                e.setdefault("concept_renders", []).append(render_rec)
+                self._save_snapshots_index(entries)
+                return e
+        raise FileNotFoundError(f"Snapshot '{snapshot_id}' not found")
