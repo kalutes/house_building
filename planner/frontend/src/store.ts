@@ -1,7 +1,6 @@
 import { create } from 'zustand'
 import type { CompiledLayout, LayoutSummary, SnapshotMeta } from './types'
 
-export type NavMode = 'walk' | 'orbit'
 export type CutawayMode = 'full' | 'no_roof' | (string & {})
 export type PaneLayout = 'split' | '3d' | '2d'
 
@@ -42,19 +41,19 @@ interface AppState {
   error: string | null
 
   // View controls
-  navMode: NavMode
   cutaway: CutawayMode
   paneLayout: PaneLayout
   activePlanLevel: string
   selectedRoomId: string | null
   hoveredRoomId: string | null
   pointerLocked: boolean
+  pointerLockToggleSeq: number
 
   // Live camera telemetry & teleport requests
   cameraPose: CameraPose
   cameraRequest: {
     seq: number
-    mode?: NavMode
+    mode?: string
     pos: [number, number, number]
     target: [number, number, number]
     fov?: number
@@ -80,16 +79,16 @@ interface AppState {
   setCompiled: (c: CompiledLayout | null) => void
   setLoading: (v: boolean) => void
   setError: (e: string | null) => void
-  setNavMode: (m: NavMode) => void
   setCutaway: (c: CutawayMode) => void
   setPaneLayout: (p: PaneLayout) => void
   setActivePlanLevel: (lvl: string) => void
   setSelectedRoomId: (id: string | null) => void
   setHoveredRoomId: (id: string | null) => void
   setPointerLocked: (v: boolean) => void
+  togglePointerLock: () => void
   setCameraPose: (pose: CameraPose) => void
   requestCamera: (req: {
-    mode?: NavMode
+    mode?: string
     pos: [number, number, number]
     target: [number, number, number]
     fov?: number
@@ -126,13 +125,13 @@ export const useStore = create<AppState>((set) => ({
   loading: true,
   error: null,
 
-  navMode: 'walk',
   cutaway: 'full',
   paneLayout: typeof window !== 'undefined' && window.innerWidth < 768 ? '3d' : 'split',
   activePlanLevel: '1F',
   selectedRoomId: null,
   hoveredRoomId: null,
   pointerLocked: false,
+  pointerLockToggleSeq: 0,
   virtualMove: { fwd: 0, strafe: 0 },
 
   cameraPose: poseFromPosTarget([3.2, 1.58, 8.8], [6.8, 1.4, 8.2], 68),
@@ -152,18 +151,17 @@ export const useStore = create<AppState>((set) => ({
   setCompiled: (compiled) => set({ compiled }),
   setLoading: (loading) => set({ loading }),
   setError: (error) => set({ error }),
-  setNavMode: (navMode) => set({ navMode }),
   setCutaway: (cutaway) => set({ cutaway }),
   setPaneLayout: (paneLayout) => set({ paneLayout }),
   setActivePlanLevel: (activePlanLevel) => set({ activePlanLevel }),
   setSelectedRoomId: (selectedRoomId) => set({ selectedRoomId }),
   setHoveredRoomId: (hoveredRoomId) => set({ hoveredRoomId }),
   setPointerLocked: (pointerLocked) => set({ pointerLocked }),
+  togglePointerLock: () => set((s) => ({ pointerLockToggleSeq: s.pointerLockToggleSeq + 1 })),
   setVirtualMove: (virtualMove) => set({ virtualMove }),
   setCameraPose: (cameraPose) => set({ cameraPose }),
   requestCamera: (req) =>
     set((s) => ({
-      navMode: req.mode ?? s.navMode,
       cameraRequest: { ...req, seq: (s.cameraRequest?.seq ?? 0) + 1 },
     })),
   setSnapshots: (snapshots) => set({ snapshots }),

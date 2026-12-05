@@ -9,8 +9,7 @@ import {
   BookOpen,
   Box,
   Camera,
-  Compass,
-  Footprints,
+  Crosshair,
   Layers,
   LayoutGrid,
   Map as MapIcon,
@@ -52,11 +51,11 @@ export const App: React.FC = () => {
   const compiled = useStore((s) => s.compiled)
   const loading = useStore((s) => s.loading)
   const error = useStore((s) => s.error)
-  const navMode = useStore((s) => s.navMode)
   const cutaway = useStore((s) => s.cutaway)
   const paneLayout = useStore((s) => s.paneLayout)
   const selectedRoomId = useStore((s) => s.selectedRoomId)
   const pointerLocked = useStore((s) => s.pointerLocked)
+  const togglePointerLock = useStore((s) => s.togglePointerLock)
   const snapshots = useStore((s) => s.snapshots)
   const toast = useStore((s) => s.toast)
 
@@ -65,7 +64,6 @@ export const App: React.FC = () => {
   const setCompiled = useStore((s) => s.setCompiled)
   const setLoading = useStore((s) => s.setLoading)
   const setError = useStore((s) => s.setError)
-  const setNavMode = useStore((s) => s.setNavMode)
   const setCutaway = useStore((s) => s.setCutaway)
   const setPaneLayout = useStore((s) => s.setPaneLayout)
   const requestCamera = useStore((s) => s.requestCamera)
@@ -332,27 +330,19 @@ export const App: React.FC = () => {
         {/* Center / Right Controls (shown in 3D Studio mode) */}
         {activeTab === 'studio' && (
         <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
-          {/* Navigation mode */}
-          <div className="flex items-center bg-[#252826] rounded-lg p-0.5 border border-[#343935] text-xs">
-            <button
-              onClick={() => setNavMode('walk')}
-              className={`flex items-center gap-1 px-2 md:px-2.5 py-1 rounded-md cursor-pointer transition ${
-                navMode === 'walk' ? 'bg-[#c89662] text-[#171918] font-semibold' : 'text-[#c4cbc5] hover:text-white'
-              }`}
-              title="First-person walkthrough"
-            >
-              <Footprints className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Walk</span>
-            </button>
-            <button
-              onClick={() => setNavMode('orbit')}
-              className={`flex items-center gap-1 px-2 md:px-2.5 py-1 rounded-md cursor-pointer transition ${
-                navMode === 'orbit' ? 'bg-[#c89662] text-[#171918] font-semibold' : 'text-[#c4cbc5] hover:text-white'
-              }`}
-              title="Exterior orbit camera"
-            >
-              <Compass className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Orbit</span>
-            </button>
-          </div>
+          {/* Lock Mouse toggle for captive free-float look */}
+          <button
+            onClick={togglePointerLock}
+            className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition ${
+              pointerLocked
+                ? 'bg-[#c89662] text-[#171918] border-[#d8a976] font-semibold'
+                : 'bg-[#252826] text-[#c4cbc5] hover:text-white border-[#343935]'
+            }`}
+            title="Lock cursor for captive mouse look (or press F / ESC to release)"
+          >
+            <Crosshair className="w-3.5 h-3.5" />
+            <span>{pointerLocked ? 'Mouse Locked' : 'Lock Mouse'}</span>
+          </button>
 
           {/* Cutaway selector (desktop) */}
           <div className="hidden md:flex items-center bg-[#252826] rounded-lg p-0.5 border border-[#343935] text-[11px]">
@@ -477,9 +467,8 @@ export const App: React.FC = () => {
               <Controls3D />
             </Canvas>
 
-            {/* Mobile Touch Walk Pad (visible in Walk mode on narrow screens) */}
-            {navMode === 'walk' && (
-              <div className="md:hidden absolute bottom-16 right-3 flex flex-col items-center gap-1.5 pointer-events-auto">
+            {/* Mobile Touch Fly Pad (visible on narrow screens) */}
+            <div className="md:hidden absolute bottom-16 right-3 flex flex-col items-center gap-1.5 pointer-events-auto">
                 <div className="flex items-center gap-1 mb-0.5">
                   {compiled.levels.map((lvl) => (
                     <button
@@ -542,7 +531,6 @@ export const App: React.FC = () => {
                   </button>
                 </div>
               </div>
-            )}
 
             {/* Camera Bookmarks Pill Bar (horizontal scroll on mobile) */}
             {compiled.spec.cameras.length > 0 && (
@@ -567,11 +555,9 @@ export const App: React.FC = () => {
                 </div>
 
                 <div className="hidden lg:block px-2.5 py-1 rounded-full bg-[#191c1a]/75 text-[11px] text-[#c8cfc9] border border-[#343a36] backdrop-blur-sm shrink-0">
-                  {navMode === 'walk'
-                    ? pointerLocked
-                      ? 'Mouse Locked (ESC to release) · WASD move · 1/2 floor'
-                      : 'WASD move · Drag to look · F lock cursor · 1/2 floor'
-                    : 'Drag to orbit · Right-drag pan · Scroll zoom'}
+                  {pointerLocked
+                    ? 'Mouse Locked (ESC to release) · WASD move · Space up · Shift down'
+                    : 'WASD move · Space up · Shift down · Hold mouse to look · F lock cursor'}
                 </div>
               </div>
             )}

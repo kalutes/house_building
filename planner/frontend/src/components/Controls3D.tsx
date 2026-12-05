@@ -1,8 +1,6 @@
 import React, { useEffect, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { OrbitControls } from '@react-three/drei'
 import * as THREE from 'three'
-import type { OrbitControls as OrbitControlsImpl } from 'three-stdlib'
 import { poseFromPosTarget, useStore } from '../store'
 import { postSnapshot } from '../api'
 
@@ -18,25 +16,23 @@ interface Props {
 
 export const Controls3D: React.FC<Props> = ({ isHeadlessRender = false }) => {
   const { camera, gl, scene } = useThree()
-  const navMode = useStore((s) => s.navMode)
   const cutaway = useStore((s) => s.cutaway)
   const activeLayoutId = useStore((s) => s.activeLayoutId)
   const compiled = useStore((s) => s.compiled)
   const cameraRequest = useStore((s) => s.cameraRequest)
   const setCameraPose = useStore((s) => s.setCameraPose)
   const setPointerLocked = useStore((s) => s.setPointerLocked)
+  const pointerLockToggleSeq = useStore((s) => s.pointerLockToggleSeq)
   const captureTriggerSeq = useStore((s) => s.captureTriggerSeq)
   const capturePendingLabel = useStore((s) => s.capturePendingLabel)
   const setSnapshots = useStore((s) => s.setSnapshots)
   const showToast = useStore((s) => s.showToast)
 
-  const orbitRef = useRef<OrbitControlsImpl | null>(null)
-  const keys = useRef<Set<string>>(new Set())
+  const codes = useRef<Set<string>>(new Set())
   const activePointers = useRef<Map<number, { x: number; y: number }>>(new Map())
   const lastPinchDist = useRef<number | null>(null)
 
-  // Walk-mode euler & target animation state
-  const walkState = useRef({
+  const flyState = useRef({
     yaw: -1.4,
     pitch: -0.05,
     vel: new THREE.Vector3(),
@@ -47,9 +43,10 @@ export const Controls3D: React.FC<Props> = ({ isHeadlessRender = false }) => {
   const lastTelemetry = useRef(0)
   const handledSeq = useRef(-1)
   const handledCaptureSeq = useRef(0)
+  const handledLockSeq = useRef(0)
   const headlessFrames = useRef(0)
 
-  // Initialize camera once when layout first arrives (unless already requested)
+  // Initialize camera once when layout first loads
   useEffect(() => {
     if (!compiled || cameraRequest) return
     const firstCam = compiled.spec.cameras[0]
@@ -60,15 +57,15 @@ export const Controls3D: React.FC<Props> = ({ isHeadlessRender = false }) => {
         camera.fov = firstCam.fov
         camera.updateProjectionMatrix()
       }
-      walkState.current.yaw = pose.yaw
-      walkState.current.pitch = pose.pitch
+      flyState.current.yaw = pose.yaw
+      flyState.current.pitch = pose.pitch
       camera.rotation.order = 'YXZ'
       camera.rotation.set(pose.pitch, pose.yaw, 0)
       setCameraPose(pose)
     }
   }, [compiled?.spec.id])
 
-  // Apply explicit camera requests (bookmarks, 2D teleport, or headless render URL params)
+  // Apply explicit camera requests (bookmarks, 2D plan teleport, or headless render URL params)
   useEffect(() => {
     if (!cameraRequest || cameraRequest.seq === handledSeq.current) return
     handledSeq.current = cameraRequest.seq
@@ -80,101 +77,119 @@ export const Controls3D: React.FC<Props> = ({ isHeadlessRender = false }) => {
       camera.updateProjectionMatrix()
     }
 
-    const mode = cameraRequest.mode ?? navMode
-    if (mode === 'orbit') {
+    if (instant || isHeadlessRender) {
       camera.position.set(...pos)
-      if (orbitRef.current) {
-        orbitRef.current.target.set(...target)
-        orbitRef.current.update()
-      } else {
-        camera.lookAt(...target)
-      }
-      walkState.current.yaw = pose.yaw
-      walkState.current.pitch = pose.pitch
-      walkState.current.targetPos = null
-      setCameraPose(pose)
-    } else if (instant || isHeadlessRender) {
-      camera.position.set(...pos)
-      walkState.current.yaw = pose.yaw
-      walkState.current.pitch = pose.pitch
-      walkState.current.targetPos = null
-      walkState.current.targetYaw = null
-      walkState.current.targetPitch = null
+      flyState.current.yaw = pose.yaw
+      flyState.current.pitch = pose.pitch
+      flyState.current.targetPos = null
+      flyState.current.targetYaw = null
+      flyState.current.targetPitch = null
       camera.rotation.order = 'YXZ'
       camera.rotation.set(pose.pitch, pose.yaw, 0)
       setCameraPose(pose)
     } else {
-      // Smoothly glide to teleported point
-      walkState.current.targetPos = new THREE.Vector3(...pos)
-      walkState.current.targetYaw = pose.yaw
-      walkState.current.targetPitch = pose.pitch
+      flyState.current.targetPos = new THREE.Vector3(...pos)
+      flyState.current.targetYaw = pose.yaw
+      flyState.current.targetPitch = pose.pitch
     }
-  }, [cameraRequest, camera, navMode, isHeadlessRender, setCameraPose])
+  }, [cameraRequest, camera, isHeadlessRender, setCameraPose])
 
-  // Keyboard & mouse listeners for silky-smooth WASD walkthrough
+  // Top-bar "Lock Mouse" button trigger
+  useEffect(() => {
+    if (isHeadlessRender || pointerLockToggleSeq === handledLockSeq.current) return
+    handledLockSeq.current = pointerLockToggleSeq
+    const dom = gl.domElement
+    if (document.pointerLockElement === dom) {
+      document.exitPointerLock()
+    } else {
+      dom.requestPointerLock?.()
+    }
+  }, [pointerLockToggleSeq, gl, isHeadlessRender])
+
+  // Free-floating fly camera keyboard & mouse listeners
   useEffect(() => {
     if (isHeadlessRender) return
     const dom = gl.domElement
+    const MAX_PITCH = 1.48
+
+    const isTyping = (target: EventTarget | null) => {
+      const el = target as HTMLElement | null
+      const tag = el?.tagName
+      return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(el?.isContentEditable)
+    }
 
     const onKeyDown = (e: KeyboardEvent) => {
-      const tag = (e.target as HTMLElement)?.tagName
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return
-      const k = e.key.toLowerCase()
-      keys.current.add(k)
-      if (navMode === 'walk') {
-        if (k === '1' && compiled?.levels[0]) {
-          walkState.current.targetPos = new THREE.Vector3(
-            camera.position.x,
-            compiled.levels[0].elevation + 1.58,
-            camera.position.z
-          )
-        } else if (k === '2' && compiled?.levels[1]) {
-          walkState.current.targetPos = new THREE.Vector3(
-            camera.position.x,
-            compiled.levels[1].elevation + 1.58,
-            camera.position.z
-          )
-        } else if (k === '3' && compiled?.levels[2]) {
-          const lvl = compiled.levels[2]
-          const eyeOff = Math.min(1.58, Math.max(0.95, lvl.height - 0.35))
-          walkState.current.targetPos = new THREE.Vector3(
-            camera.position.x,
-            lvl.elevation + eyeOff,
-            camera.position.z
-          )
-        } else if (k === 'f') {
-          if (document.pointerLockElement === dom) document.exitPointerLock()
-          else dom.requestPointerLock?.()
-        }
+      if (isTyping(e.target)) return
+      if (e.code === 'Space') {
+        e.preventDefault()
+      }
+      codes.current.add(e.code)
+
+      if (e.code === 'Digit1' && compiled?.levels[0]) {
+        flyState.current.targetPos = new THREE.Vector3(
+          camera.position.x,
+          compiled.levels[0].elevation + 1.58,
+          camera.position.z
+        )
+      } else if (e.code === 'Digit2' && compiled?.levels[1]) {
+        flyState.current.targetPos = new THREE.Vector3(
+          camera.position.x,
+          compiled.levels[1].elevation + 1.58,
+          camera.position.z
+        )
+      } else if (e.code === 'Digit3' && compiled?.levels[2]) {
+        const lvl = compiled.levels[2]
+        const eyeOff = Math.min(1.58, Math.max(0.95, lvl.height - 0.35))
+        flyState.current.targetPos = new THREE.Vector3(
+          camera.position.x,
+          lvl.elevation + eyeOff,
+          camera.position.z
+        )
+      } else if (e.code === 'KeyF') {
+        if (document.pointerLockElement === dom) document.exitPointerLock()
+        else dom.requestPointerLock?.()
       }
     }
+
     const onKeyUp = (e: KeyboardEvent) => {
-      keys.current.delete(e.key.toLowerCase())
+      codes.current.delete(e.code)
     }
+
+    const onBlur = () => {
+      codes.current.clear()
+      activePointers.current.clear()
+      lastPinchDist.current = null
+    }
+
+    const onContextMenu = (e: MouseEvent) => {
+      e.preventDefault()
+    }
+
     const onPointerDown = (e: PointerEvent) => {
-      if (navMode !== 'walk') return
-      if (e.pointerType === 'mouse' && e.button !== 0) return
+      // Allow holding left, middle, or right mouse button (or touch) to look around
+      if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1 && e.button !== 2) return
       activePointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
       if (activePointers.current.size === 2) {
         const pts = Array.from(activePointers.current.values())
         lastPinchDist.current = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)
       }
-      walkState.current.targetYaw = null
-      walkState.current.targetPitch = null
+      flyState.current.targetYaw = null
+      flyState.current.targetPitch = null
     }
+
     const onPointerUp = (e: PointerEvent) => {
       activePointers.current.delete(e.pointerId)
       if (activePointers.current.size < 2) {
         lastPinchDist.current = null
       }
     }
+
     const onPointerMove = (e: PointerEvent) => {
-      if (navMode !== 'walk') return
       if (document.pointerLockElement === dom) {
-        walkState.current.yaw -= e.movementX * 0.0024
-        walkState.current.pitch = Math.max(
-          -1.2,
-          Math.min(1.2, walkState.current.pitch - e.movementY * 0.0024)
+        flyState.current.yaw -= e.movementX * 0.0024
+        flyState.current.pitch = Math.max(
+          -MAX_PITCH,
+          Math.min(MAX_PITCH, flyState.current.pitch - e.movementY * 0.0024)
         )
         return
       }
@@ -185,39 +200,45 @@ export const Controls3D: React.FC<Props> = ({ isHeadlessRender = false }) => {
       activePointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
 
       if (activePointers.current.size === 2) {
-        // Two-finger pinch on mobile walks forward/backward smoothly
+        // Two-finger pinch on mobile moves forward/backward smoothly
         const pts = Array.from(activePointers.current.values())
         const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)
         if (lastPinchDist.current !== null) {
           const deltaPinch = (dist - lastPinchDist.current) * 0.025
-          const { yaw } = walkState.current
+          const { yaw } = flyState.current
           camera.position.x += -Math.sin(yaw) * deltaPinch
           camera.position.z += -Math.cos(yaw) * deltaPinch
-          walkState.current.targetPos = null
+          flyState.current.targetPos = null
         }
         lastPinchDist.current = dist
       } else if (activePointers.current.size === 1) {
-        // Single-finger touch or left-mouse drag looks around smoothly
-        const sens = e.pointerType === 'touch' ? 0.0052 : 0.0042
-        walkState.current.yaw += dx * sens
-        walkState.current.pitch = Math.max(-1.2, Math.min(1.2, walkState.current.pitch + dy * (sens * 0.85)))
+        // Holding mouse button (or single touch) and moving rotates the camera smoothly
+        const sens = e.pointerType === 'touch' ? 0.0052 : 0.0038
+        flyState.current.yaw -= dx * sens
+        flyState.current.pitch = Math.max(
+          -MAX_PITCH,
+          Math.min(MAX_PITCH, flyState.current.pitch - dy * sens)
+        )
       }
     }
+
     const onWheel = (e: WheelEvent) => {
-      if (navMode !== 'walk') return
       e.preventDefault()
-      const step = -Math.sign(e.deltaY) * 0.65
-      const { yaw } = walkState.current
+      const step = -Math.sign(e.deltaY) * 0.75
+      const { yaw } = flyState.current
       camera.position.x += -Math.sin(yaw) * step
       camera.position.z += -Math.cos(yaw) * step
-      walkState.current.targetPos = null
+      flyState.current.targetPos = null
     }
+
     const onPointerLockChange = () => {
       setPointerLocked(document.pointerLockElement === dom)
     }
 
     window.addEventListener('keydown', onKeyDown)
     window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', onBlur)
+    dom.addEventListener('contextmenu', onContextMenu)
     dom.addEventListener('pointerdown', onPointerDown)
     window.addEventListener('pointerup', onPointerUp)
     window.addEventListener('pointercancel', onPointerUp)
@@ -228,6 +249,8 @@ export const Controls3D: React.FC<Props> = ({ isHeadlessRender = false }) => {
     return () => {
       window.removeEventListener('keydown', onKeyDown)
       window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', onBlur)
+      dom.removeEventListener('contextmenu', onContextMenu)
       dom.removeEventListener('pointerdown', onPointerDown)
       window.removeEventListener('pointerup', onPointerUp)
       window.removeEventListener('pointercancel', onPointerUp)
@@ -235,7 +258,7 @@ export const Controls3D: React.FC<Props> = ({ isHeadlessRender = false }) => {
       dom.removeEventListener('wheel', onWheel)
       document.removeEventListener('pointerlockchange', onPointerLockChange)
     }
-  }, [gl, camera, navMode, compiled, isHeadlessRender, setPointerLocked])
+  }, [gl, camera, compiled, isHeadlessRender, setPointerLocked])
 
   // Handle "Capture View for AI Concept Render" button
   useEffect(() => {
@@ -243,7 +266,7 @@ export const Controls3D: React.FC<Props> = ({ isHeadlessRender = false }) => {
     handledCaptureSeq.current = captureTriggerSeq
     gl.render(scene, camera)
     const dataUrl = gl.domElement.toDataURL('image/png')
-    const { yaw, pitch } = walkState.current
+    const { yaw, pitch } = flyState.current
     const dist = 4
     const target: [number, number, number] = [
       Number((camera.position.x - Math.sin(yaw) * Math.cos(pitch) * dist).toFixed(2)),
@@ -257,10 +280,10 @@ export const Controls3D: React.FC<Props> = ({ isHeadlessRender = false }) => {
     ]
     postSnapshot({
       layout_id: activeLayoutId,
-      label: capturePendingLabel || `3D View (${navMode})`,
+      label: capturePendingLabel || '3D View',
       image_data_url: dataUrl,
       camera: {
-        mode: navMode,
+        mode: 'walk',
         pos,
         target,
         yaw: Number(yaw.toFixed(3)),
@@ -293,71 +316,74 @@ export const Controls3D: React.FC<Props> = ({ isHeadlessRender = false }) => {
       return
     }
 
-    if (navMode === 'walk') {
-      const ws = walkState.current
-      const k = keys.current
-      const vm = useStore.getState().virtualMove
-      const speed = k.has('shift') ? 6.8 : 3.4
+    const fs = flyState.current
+    const c = codes.current
+    const vm = useStore.getState().virtualMove
+    const horizSpeed = 4.6
+    const vertSpeed = 3.2
 
-      const fwd =
-        (k.has('w') || k.has('arrowup') ? 1 : 0) -
-        (k.has('s') || k.has('arrowdown') ? 1 : 0) +
-        vm.fwd
-      const strafe =
-        (k.has('d') || k.has('arrowright') ? 1 : 0) -
-        (k.has('a') || k.has('arrowleft') ? 1 : 0) +
-        vm.strafe
-      const vert = (k.has('e') ? 1 : 0) - (k.has('q') ? 1 : 0)
+    // WASD / Arrow keys move purely in the horizontal floor plane (plan X/Y = Three.js X/Z)
+    const fwd =
+      (c.has('KeyW') || c.has('ArrowUp') ? 1 : 0) -
+      (c.has('KeyS') || c.has('ArrowDown') ? 1 : 0) +
+      vm.fwd
+    const strafe =
+      (c.has('KeyD') || c.has('ArrowRight') ? 1 : 0) -
+      (c.has('KeyA') || c.has('ArrowLeft') ? 1 : 0) +
+      vm.strafe
+    // Space moves up, Shift moves down
+    const vert =
+      (c.has('Space') ? 1 : 0) -
+      (c.has('ShiftLeft') || c.has('ShiftRight') ? 1 : 0)
 
-      if (fwd !== 0 || strafe !== 0 || vert !== 0) {
-        ws.targetPos = null
-      }
-
-      const desired = new THREE.Vector3()
-      if (fwd !== 0) {
-        desired.x += -Math.sin(ws.yaw) * fwd
-        desired.z += -Math.cos(ws.yaw) * fwd
-      }
-      if (strafe !== 0) {
-        desired.x += Math.cos(ws.yaw) * strafe
-        desired.z += -Math.sin(ws.yaw) * strafe
-      }
-      if (desired.lengthSq() > 0) desired.normalize().multiplyScalar(speed)
-      desired.y = vert * 2.2
-
-      // Smooth velocity damping
-      ws.vel.lerp(desired, Math.min(1, dt * 12))
-      camera.position.addScaledVector(ws.vel, dt)
-
-      // Smooth teleport glide
-      if (ws.targetPos) {
-        camera.position.lerp(ws.targetPos, Math.min(1, dt * 9))
-        if (camera.position.distanceTo(ws.targetPos) < 0.03) {
-          camera.position.copy(ws.targetPos)
-          ws.targetPos = null
-        }
-      }
-      if (ws.targetYaw !== null) {
-        let diff = ws.targetYaw - ws.yaw
-        while (diff > Math.PI) diff -= Math.PI * 2
-        while (diff < -Math.PI) diff += Math.PI * 2
-        ws.yaw += diff * Math.min(1, dt * 10)
-        if (Math.abs(diff) < 0.01) {
-          ws.yaw = ws.targetYaw
-          ws.targetYaw = null
-        }
-      }
-      if (ws.targetPitch !== null) {
-        ws.pitch += (ws.targetPitch - ws.pitch) * Math.min(1, dt * 10)
-        if (Math.abs(ws.targetPitch - ws.pitch) < 0.01) {
-          ws.pitch = ws.targetPitch
-          ws.targetPitch = null
-        }
-      }
-
-      camera.rotation.order = 'YXZ'
-      camera.rotation.set(ws.pitch, ws.yaw, 0)
+    if (fwd !== 0 || strafe !== 0 || vert !== 0) {
+      fs.targetPos = null
     }
+
+    const desired = new THREE.Vector3()
+    if (fwd !== 0) {
+      desired.x += -Math.sin(fs.yaw) * fwd
+      desired.z += -Math.cos(fs.yaw) * fwd
+    }
+    if (strafe !== 0) {
+      desired.x += Math.cos(fs.yaw) * strafe
+      desired.z += -Math.sin(fs.yaw) * strafe
+    }
+    if (desired.lengthSq() > 0) desired.normalize().multiplyScalar(horizSpeed)
+    desired.y = vert * vertSpeed
+
+    // Smooth velocity damping
+    fs.vel.lerp(desired, Math.min(1, dt * 13))
+    camera.position.addScaledVector(fs.vel, dt)
+
+    // Smooth teleport glide
+    if (fs.targetPos) {
+      camera.position.lerp(fs.targetPos, Math.min(1, dt * 9))
+      if (camera.position.distanceTo(fs.targetPos) < 0.03) {
+        camera.position.copy(fs.targetPos)
+        fs.targetPos = null
+      }
+    }
+    if (fs.targetYaw !== null) {
+      let diff = fs.targetYaw - fs.yaw
+      while (diff > Math.PI) diff -= Math.PI * 2
+      while (diff < -Math.PI) diff += Math.PI * 2
+      fs.yaw += diff * Math.min(1, dt * 10)
+      if (Math.abs(diff) < 0.01) {
+        fs.yaw = fs.targetYaw
+        fs.targetYaw = null
+      }
+    }
+    if (fs.targetPitch !== null) {
+      fs.pitch += (fs.targetPitch - fs.pitch) * Math.min(1, dt * 10)
+      if (Math.abs(fs.targetPitch - fs.pitch) < 0.01) {
+        fs.pitch = fs.targetPitch
+        fs.targetPitch = null
+      }
+    }
+
+    camera.rotation.order = 'YXZ'
+    camera.rotation.set(fs.pitch, fs.yaw, 0)
 
     // Throttle 2D minimap camera cone updates (~18 Hz)
     const now = state.clock.elapsedTime
@@ -371,24 +397,14 @@ export const Controls3D: React.FC<Props> = ({ isHeadlessRender = false }) => {
         pos[1] + dir.y * 4,
         pos[2] + dir.z * 4,
       ]
-      const pose = poseFromPosTarget(pos, target, camera instanceof THREE.PerspectiveCamera ? camera.fov : 65)
+      const pose = poseFromPosTarget(
+        pos,
+        target,
+        camera instanceof THREE.PerspectiveCamera ? camera.fov : 65
+      )
       setCameraPose(pose)
     }
   })
-
-  if (navMode === 'orbit' && !isHeadlessRender) {
-    return (
-      <OrbitControls
-        ref={orbitRef}
-        makeDefault
-        enableDamping
-        dampingFactor={0.08}
-        maxPolarAngle={Math.PI * 0.49}
-        minDistance={2.0}
-        maxDistance={48}
-      />
-    )
-  }
 
   return null
 }
