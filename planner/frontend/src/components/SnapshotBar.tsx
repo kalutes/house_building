@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react'
-import { X, Sparkles, Camera, Copy, Check, Loader2, Wand2, AlertCircle } from 'lucide-react'
+import { X, Sparkles, Camera, Copy, Check, Loader2, Wand2, AlertCircle, RefreshCw } from 'lucide-react'
 import { useStore } from '../store'
 import { fetchAiStatus, requestAiRender, type AiRenderStatus } from '../api'
 
@@ -16,19 +16,31 @@ export const SnapshotGalleryModal: React.FC = () => {
 
   // Direct Gemini API rendering state
   const [aiStatus, setAiStatus] = useState<AiRenderStatus | null>(null)
-  const [model, setModel] = useState<string>('gemini-3.1-flash-image-preview')
+  const [loadingModels, setLoadingModels] = useState(false)
+  const [model, setModel] = useState<string>(() => localStorage.getItem('house_studio_gemini_model') || '')
   const [styleNotes, setStyleNotes] = useState<string>('')
   const [rendering, setRendering] = useState(false)
   const [renderError, setRenderError] = useState<string | null>(null)
 
-  useEffect(() => {
-    if (!open) return
-    fetchAiStatus()
+  const loadModels = (refresh = false) => {
+    setLoadingModels(true)
+    fetchAiStatus(refresh)
       .then((st) => {
         setAiStatus(st)
-        setModel(st.default_model)
+        const saved = localStorage.getItem('house_studio_gemini_model')
+        if (saved && st.models.some((m) => m.id === saved)) {
+          setModel(saved)
+        } else if (st.default_model) {
+          setModel(st.default_model)
+        }
       })
       .catch(() => {})
+      .finally(() => setLoadingModels(false))
+  }
+
+  useEffect(() => {
+    if (!open) return
+    loadModels(false)
   }, [open])
 
   // Auto-select newest snapshot when list grows (e.g. right after Capture View)
@@ -246,30 +258,44 @@ export const SnapshotGalleryModal: React.FC = () => {
                       className="flex-1 px-3 py-2 rounded-lg bg-[#191c1a] border border-[#373d39] text-xs text-[#f2ece3] placeholder:text-[#7e8780] focus:outline-none focus:border-[#c89662]"
                       disabled={rendering}
                     />
-                    <select
-                      value={model}
-                      onChange={(e) => setModel(e.target.value)}
-                      className="px-2.5 py-2 rounded-lg bg-[#191c1a] border border-[#373d39] text-xs text-[#e5dfd5] cursor-pointer focus:outline-none focus:border-[#c89662]"
-                      disabled={rendering}
-                    >
-                      {(
-                        aiStatus?.models || [
-                          { id: 'gemini-3.1-flash-image-preview', label: 'Gemini 3.1 Flash Image' },
-                          { id: 'gemini-3-pro-image-preview', label: 'Gemini 3 Pro Image' },
-                          { id: 'gemini-2.5-flash-image', label: 'Gemini 2.5 Flash Image' },
-                        ]
-                      ).map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.label}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        value={model}
+                        onChange={(e) => {
+                          setModel(e.target.value)
+                          localStorage.setItem('house_studio_gemini_model', e.target.value)
+                        }}
+                        className="flex-1 sm:flex-initial px-2.5 py-2 rounded-lg bg-[#191c1a] border border-[#373d39] text-xs text-[#e5dfd5] cursor-pointer focus:outline-none focus:border-[#c89662]"
+                        disabled={rendering || loadingModels || !aiStatus?.models.length}
+                      >
+                        {loadingModels ? (
+                          <option value="">Loading available models…</option>
+                        ) : aiStatus?.models.length ? (
+                          aiStatus.models.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.label}
+                            </option>
+                          ))
+                        ) : (
+                          <option value="">No image models available</option>
+                        )}
+                      </select>
+                      <button
+                        type="button"
+                        onClick={() => loadModels(true)}
+                        disabled={loadingModels || rendering}
+                        className="p-2 rounded-lg bg-[#191c1a] hover:bg-[#2a2f2c] border border-[#373d39] text-[#aeb7b0] hover:text-white cursor-pointer disabled:opacity-40"
+                        title="Refresh available Gemini models from API"
+                      >
+                        <RefreshCw className={`w-3.5 h-3.5 ${loadingModels ? 'animate-spin' : ''}`} />
+                      </button>
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <button
                       onClick={handleRenderWithGemini}
-                      disabled={rendering || aiStatus?.configured === false}
+                      disabled={rendering || !aiStatus?.configured || !model}
                       className="flex items-center gap-2 px-4 py-2 rounded-lg bg-[#c89662] hover:bg-[#d6a674] disabled:opacity-45 disabled:cursor-not-allowed text-[#171918] text-xs font-semibold cursor-pointer transition"
                     >
                       {rendering ? (

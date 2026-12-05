@@ -51,14 +51,16 @@ def test_local_private_layouts_when_present():
         assert len(docs) >= 6
 
 
-def test_ai_render_prompt_and_status():
-    from app.ai_render import ai_render_status, build_architectural_prompt
+def test_ai_render_prompt_and_model_sort():
+    from app.ai_render import _model_sort_key, build_architectural_prompt
 
-    status = ai_render_status()
-    assert "configured" in status
-    assert len(status["models"]) >= 3
     ext_prompt = build_architectural_prompt({"mode": "orbit", "pos": [1, 10, 20]}, "golden hour")
     assert "drone photograph" in ext_prompt and "golden hour" in ext_prompt
     int_prompt = build_architectural_prompt({"mode": "walk", "pos": [3, 1.58, 8]})
     assert "eye-level interior" in int_prompt
+    ordered = sorted(
+        ["gemini-2.5-flash-image", "gemini-3.1-flash-lite-image", "gemini-3.1-flash-image", "gemini-3-pro-image"],
+        key=_model_sort_key,
+    )
+    assert ordered[0] == "gemini-3.1-flash-image"
 

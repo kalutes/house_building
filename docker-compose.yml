@@ -13,7 +13,6 @@ services:
       - HOUSE_LAYOUTS_DIR=/data/layouts
       - HOUSE_FRONTEND_DIST=/app/frontend/dist
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
-      - GEMINI_IMAGE_MODEL=${GEMINI_IMAGE_MODEL:-gemini-3.1-flash-image-preview}
     volumes:
       # Local dev mounts ./docs and ./layouts; on TrueNAS point these at your private dataset
       - ${DATA_DOCS_PATH:-./docs}:/data/docs:ro

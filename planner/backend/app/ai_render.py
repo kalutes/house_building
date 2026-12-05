@@ -1,26 +1,73 @@
-"""Direct Gemini API image-to-image architectural concept rendering."""
+"""Direct Gemini API image-to-image architectural concept rendering with dynamic model discovery."""
 
 from __future__ import annotations
 
 import asyncio
 import os
+import re
+import time
 from pathlib import Path
 from typing import Any
 
-DEFAULT_MODEL = os.environ.get("GEMINI_IMAGE_MODEL", "gemini-3.1-flash-image-preview")
-
-AVAILABLE_MODELS = [
-    {"id": "gemini-3.1-flash-image-preview", "label": "Gemini 3.1 Flash Image (Fast & Sharp)"},
-    {"id": "gemini-3-pro-image-preview", "label": "Gemini 3 Pro Image (Highest Fidelity)"},
-    {"id": "gemini-2.5-flash-image", "label": "Gemini 2.5 Flash Image (GA)"},
-]
+_MODEL_CACHE_TTL_SEC = 300.0
+_model_cache: dict[str, Any] = {"ts": 0.0, "models": [], "error": None}
 
 
-def ai_render_status() -> dict[str, Any]:
+def _model_sort_key(model_id: str) -> tuple[float, int, str]:
+    """Sort newer Gemini versions first, preferring Pro/Flash over Lite."""
+    m = re.search(r"gemini-(\d+(?:\.\d+)?)", model_id.lower())
+    ver = float(m.group(1)) if m else 0.0
+    tier = 2 if "pro" in model_id else (1 if "lite" not in model_id else 0)
+    return (-ver, -tier, model_id)
+
+
+def _fetch_image_models_sync() -> list[dict[str, str]]:
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if not api_key:
+        return []
+
+    from google import genai
+
+    client = genai.Client(api_key=api_key)
+    models: list[dict[str, str]] = []
+    for m in client.models.list():
+        raw_name = getattr(m, "name", "") or ""
+        model_id = raw_name.removeprefix("models/")
+        actions = list(getattr(m, "supported_actions", None) or [])
+        if "image" not in model_id.lower():
+            continue
+        if "generateContent" not in actions:
+            continue
+        disp = (getattr(m, "display_name", "") or "").strip()
+        label = f"{disp} ({model_id})" if disp and disp.lower() != model_id.lower() else model_id
+        models.append({"id": model_id, "label": label, "display_name": disp or model_id})
+
+    models.sort(key=lambda item: _model_sort_key(item["id"]))
+    return models
+
+
+async def ai_render_status(refresh: bool = False) -> dict[str, Any]:
+    configured = bool(os.environ.get("GEMINI_API_KEY", "").strip())
+    if not configured:
+        return {"configured": False, "default_model": None, "models": [], "error": None}
+
+    now = time.monotonic()
+    if refresh or not _model_cache["models"] or (now - _model_cache["ts"] > _MODEL_CACHE_TTL_SEC):
+        try:
+            models = await asyncio.to_thread(_fetch_image_models_sync)
+            _model_cache["models"] = models
+            _model_cache["ts"] = now
+            _model_cache["error"] = None
+        except Exception as exc:
+            _model_cache["error"] = str(exc)
+
+    models = _model_cache["models"]
+    default_model = models[0]["id"] if models else None
     return {
-        "configured": bool(os.environ.get("GEMINI_API_KEY", "").strip()),
-        "default_model": os.environ.get("GEMINI_IMAGE_MODEL", DEFAULT_MODEL),
-        "models": AVAILABLE_MODELS,
+        "configured": True,
+        "default_model": default_model,
+        "models": models,
+        "error": _model_cache["error"],
     }
 
 
@@ -95,7 +142,12 @@ async def render_snapshot_with_gemini(
     style_notes: str = "",
     model: str | None = None,
 ) -> tuple[bytes, str, str, str]:
-    chosen_model = (model or os.environ.get("GEMINI_IMAGE_MODEL") or DEFAULT_MODEL).strip()
+    chosen_model = (model or "").strip()
+    if not chosen_model:
+        status = await ai_render_status()
+        chosen_model = status.get("default_model") or ""
+    if not chosen_model:
+        raise RuntimeError("No Gemini image-generation models were found for this API key.")
     prompt = build_architectural_prompt(camera=camera, style_notes=style_notes)
     img_bytes, ext = await asyncio.to_thread(_generate_sync, image_path, prompt, chosen_model)
     return img_bytes, ext, prompt, chosen_model

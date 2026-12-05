@@ -42,12 +42,13 @@ export async function postSnapshot(payload: {
 
 export interface AiRenderStatus {
   configured: boolean
-  default_model: string
-  models: Array<{ id: string; label: string }>
+  default_model: string | null
+  models: Array<{ id: string; label: string; display_name?: string }>
+  error?: string | null
 }
 
-export async function fetchAiStatus(): Promise<AiRenderStatus> {
-  const res = await fetch('/api/ai/status')
+export async function fetchAiStatus(refresh = false): Promise<AiRenderStatus> {
+  const res = await fetch(`/api/ai/status${refresh ? '?refresh=true' : ''}`)
   if (!res.ok) throw new Error('Failed to check AI render status')
   return res.json()
 }

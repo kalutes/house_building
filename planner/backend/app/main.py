@@ -136,8 +136,8 @@ async def api_create_snapshot(payload: SnapshotCreatePayload):
 
 
 @app.get("/api/ai/status")
-def api_ai_status():
-    return ai_render_status()
+async def api_ai_status(refresh: bool = False):
+    return await ai_render_status(refresh=refresh)
 
 
 class ConceptRenderRequest(BaseModel):
