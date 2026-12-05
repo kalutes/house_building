@@ -94,10 +94,10 @@ def _stream_gemini_text_sync(
     from google import genai
     from google.genai import types
 
-    # 3-minute socket read timeout per stream chunk keeps hung sockets from blocking forever
+    # 15-minute HTTP timeout (900,000 ms) so HIGH-thinking passes never time out prematurely
     client = genai.Client(
         api_key=api_key,
-        http_options=types.HttpOptions(timeout=180_000),
+        http_options=types.HttpOptions(timeout=900_000),
     )
     contents = [
         types.Content(role=m["role"], parts=[types.Part.from_text(text=m["text"])])
