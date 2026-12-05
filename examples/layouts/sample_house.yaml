@@ -1,0 +1,76 @@
+id: sample_house
+title: Sample Courtyard House (Demo)
+description: Minimal generic layout fixture used for CI validation and demo startup.
+courtyard_rect:
+  x: 4.0
+  y: 4.0
+  w: 4.0
+  d: 4.0
+plot:
+  x_min: -1.0
+  y_min: -3.0
+  width: 14.0
+  depth: 14.0
+  road_side: north
+  bcr_limit_pct: 50.0
+  far_limit_pct: 100.0
+  fence_height: 1.6
+levels:
+  - id: 1F
+    name: Ground Floor (1F)
+    elevation: 0.0
+    height: 2.6
+    slab_thickness: 0.22
+    rooms:
+      - id: living
+        name: Living / Dining
+        kind: living
+        rect: [0.0, 0.0, 4.0, 8.0]
+      - id: hall
+        name: Entry & Hall
+        kind: circulation
+        rect: [4.0, 0.0, 4.0, 4.0]
+        open_to: [living]
+      - id: garage
+        name: Garage
+        kind: garage
+        rect: [8.0, 0.0, 4.0, 6.0]
+      - id: deck
+        name: Deck
+        kind: deck
+        rect: [4.0, 4.0, 3.5, 2.5]
+    openings:
+      - { id: front_door, kind: door, x1: 5.5, y1: 0.0, x2: 6.4, y2: 0.0, sill: 0.0, height: 2.2 }
+      - { id: deck_slider, kind: sliding_glass, x1: 4.0, y1: 4.5, x2: 4.0, y2: 6.5, sill: 0.0, height: 2.2 }
+      - { id: garage_door, kind: garage_door, x1: 8.6, y1: 0.0, x2: 11.4, y2: 0.0, sill: 0.0, height: 2.25 }
+    furniture:
+      - { id: sofa, preset: sofa, x: 2.0, y: 2.2, w: 2.2, d: 0.9, rot: 180 }
+      - { id: table, preset: dining_table, x: 2.0, y: 5.5, w: 1.8, d: 0.9, rot: 0 }
+      - { id: car, preset: car, x: 10.0, y: 3.0, w: 1.85, d: 4.4, rot: 0 }
+  - id: 2F
+    name: Upper Floor (2F)
+    elevation: 2.82
+    height: 2.5
+    slab_thickness: 0.22
+    rooms:
+      - id: main_bed
+        name: Main Bedroom
+        kind: bed
+        rect: [4.0, 0.0, 4.0, 4.0]
+      - id: second_bed
+        name: Bedroom 2
+        kind: bed
+        rect: [8.0, 0.0, 4.0, 4.0]
+    openings:
+      - { id: bed1_w, kind: window, x1: 5.2, y1: 0.0, x2: 6.8, y2: 0.0, sill: 0.85, height: 1.35 }
+      - { id: bed2_w, kind: window, x1: 9.2, y1: 0.0, x2: 10.8, y2: 0.0, sill: 0.85, height: 1.35 }
+    furniture:
+      - { id: bed1, preset: bed_queen, x: 6.0, y: 1.6, w: 1.6, d: 2.0, rot: 0 }
+cameras:
+  - id: overview
+    name: Courtyard Overview
+    mode: orbit
+    pos: [6.0, 10.0, 16.0]
+    target: [6.0, 1.8, 4.0]
+    level: all
+    fov: 52

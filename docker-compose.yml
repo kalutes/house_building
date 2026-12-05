@@ -1,0 +1,18 @@
+services:
+  house-studio:
+    image: ghcr.io/kalutes/japan_custom_house:latest
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: house-studio
+    restart: unless-stopped
+    ports:
+      - "${PORT:-8420}:8420"
+    environment:
+      - HOUSE_DOCS_DIR=/data/docs
+      - HOUSE_LAYOUTS_DIR=/data/layouts
+      - HOUSE_FRONTEND_DIST=/app/frontend/dist
+    volumes:
+      # Local dev mounts ./docs and ./layouts; on TrueNAS point these at your private dataset
+      - ${DATA_DOCS_PATH:-./docs}:/data/docs:ro
+      - ${DATA_LAYOUTS_PATH:-./layouts}:/data/layouts

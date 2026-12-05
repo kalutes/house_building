@@ -1,0 +1,35 @@
+# Private house data (kept local / synced to TrueNAS dataset, never committed to public repo)
+/docs/
+/layouts/
+/AGENTS.md
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+planner/backend/.venv/
+.pytest_cache/
+planner/backend/.pytest_cache/
+*.egg-info/
+
+# Node / Frontend
+node_modules/
+planner/frontend/node_modules/
+planner/frontend/dist/
+npm-debug.log*
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+.obsidian/
+.livesync-snapshot.json

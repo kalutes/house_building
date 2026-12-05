@@ -1,0 +1,467 @@
+import React, { useMemo, useRef, useState } from 'react'
+import type { CompiledLayout, DerivedRoom, LevelGeometry } from '../types'
+import { useStore } from '../store'
+
+interface Props {
+  compiled: CompiledLayout
+  headless?: boolean
+  forcedLevel?: string
+}
+
+const ROOM_FILL: Record<string, string> = {
+  living: '#efe3cd',
+  kitchen: '#ebd9be',
+  bed: '#eee0d8',
+  work: '#dde7d5',
+  wet: '#d6e5e8',
+  circulation: '#f0ede6',
+  storage: '#e4d4be',
+  garage: '#e2e0da',
+  deck: '#dfc49f',
+  balcony: '#e3d8c3',
+  courtyard: '#dce6d2',
+  void: '#f5f2eb',
+}
+
+export const Plan2D: React.FC<Props> = ({ compiled, headless = false, forcedLevel }) => {
+  const activePlanLevel = useStore((s) => s.activePlanLevel)
+  const setActivePlanLevel = useStore((s) => s.setActivePlanLevel)
+  const selectedRoomId = useStore((s) => s.selectedRoomId)
+  const setSelectedRoomId = useStore((s) => s.setSelectedRoomId)
+  const hoveredRoomId = useStore((s) => s.hoveredRoomId)
+  const setHoveredRoomId = useStore((s) => s.setHoveredRoomId)
+  const cameraPose = useStore((s) => s.cameraPose)
+  const requestCamera = useStore((s) => s.requestCamera)
+  const setPaneLayout = useStore((s) => s.setPaneLayout)
+
+  const svgRef = useRef<SVGSVGElement | null>(null)
+  const [dragOrigin, setDragOrigin] = useState<[number, number] | null>(null)
+  const [dragCurrent, setDragCurrent] = useState<[number, number] | null>(null)
+
+  const levelId = forcedLevel || activePlanLevel
+  const level: LevelGeometry =
+    compiled.levels.find((l) => l.id === levelId) || compiled.levels[0]
+
+  const { plot } = compiled.spec
+  const pad = 1.6
+  const vbX = plot.x_min - pad
+  const vbY = plot.y_min - pad
+  const vbW = plot.width + pad * 2
+  const vbH = plot.depth + pad * 2
+
+  const clientToWorld = (clientX: number, clientY: number): [number, number] | null => {
+    const svg = svgRef.current
+    if (!svg) return null
+    const pt = svg.createSVGPoint()
+    pt.x = clientX
+    pt.y = clientY
+    const ctm = svg.getScreenCTM()
+    if (!ctm) return null
+    const world = pt.matrixTransform(ctm.inverse())
+    return [world.x, world.y]
+  }
+
+  const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (headless || e.button !== 0) return
+    const p = clientToWorld(e.clientX, e.clientY)
+    if (!p) return
+    setDragOrigin(p)
+    setDragCurrent(p)
+    e.currentTarget.setPointerCapture(e.pointerId)
+  }
+
+  const onPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!dragOrigin) return
+    const p = clientToWorld(e.clientX, e.clientY)
+    if (p) setDragCurrent(p)
+  }
+
+  const onPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!dragOrigin) return
+    const end = clientToWorld(e.clientX, e.clientY) || dragOrigin
+    const [ox, oy] = dragOrigin
+    const dx = end[0] - ox
+    const dy = end[1] - oy
+    const dist = Math.hypot(dx, dy)
+
+    const eyeY = level.elevation + 1.58
+    let tx: number
+    let tz: number
+    if (dist > 0.35) {
+      // User dragged to aim their gaze direction
+      tx = ox + (dx / dist) * 5
+      tz = oy + (dy / dist) * 5
+    } else {
+      // Simple click: aim toward courtyard center (or keep forward direction)
+      const cy = compiled.spec.courtyard_rect
+      if (cy) {
+        tx = cy.x + cy.w / 2
+        tz = cy.y + cy.d / 2
+      } else {
+        tx = ox - Math.sin(cameraPose.yaw) * 4
+        tz = oy - Math.cos(cameraPose.yaw) * 4
+      }
+    }
+
+    requestCamera({
+      mode: 'walk',
+      pos: [ox, eyeY, oy],
+      target: [tx, eyeY - 0.1, tz],
+      fov: 68,
+    })
+
+    // On mobile phone screens, automatically jump into 3D POV after tapping the 2D plan
+    if (window.innerWidth < 768) {
+      setPaneLayout('3d')
+    }
+
+    setDragOrigin(null)
+    setDragCurrent(null)
+  }
+
+  // Camera cone geometry on 2D plan
+  const camCone = useMemo(() => {
+    const cx = cameraPose.pos[0]
+    const cy = cameraPose.pos[2]
+    const fx = -Math.sin(cameraPose.yaw)
+    const fy = -Math.cos(cameraPose.yaw)
+    const len = 2.6
+    const halfAngle = ((cameraPose.fov || 65) * Math.PI) / 360
+    const cosA = Math.cos(halfAngle)
+    const sinA = Math.sin(halfAngle)
+    const lx = cx + (fx * cosA - fy * sinA) * len
+    const ly = cy + (fx * sinA + fy * cosA) * len
+    const rx = cx + (fx * cosA + fy * sinA) * len
+    const ry = cy + (-fx * sinA + fy * cosA) * len
+    return { cx, cy, path: `M ${cx} ${cy} L ${lx} ${ly} A ${len} ${len} 0 0 1 ${rx} ${ry} Z` }
+  }, [cameraPose])
+
+  const inspectedRoom: DerivedRoom | undefined = level.rooms.find(
+    (r) => r.id === (hoveredRoomId || selectedRoomId)
+  )
+
+  return (
+    <div className="relative flex flex-col w-full h-full bg-[#f5f1e8] text-[#232b27]">
+      {!headless && (
+        <div className="flex items-center justify-between px-3 py-2 bg-[#ebe5d9] border-b border-[#d6cebf] text-xs">
+          <div className="flex items-center gap-1.5">
+            {compiled.levels.map((l) => (
+              <button
+                key={l.id}
+                onClick={() => setActivePlanLevel(l.id)}
+                className={`px-2.5 py-1 rounded font-medium transition cursor-pointer ${
+                  l.id === level.id
+                    ? 'bg-[#2b3c34] text-[#f7f3eb]'
+                    : 'bg-[#f6f2ea] text-[#3a4740] hover:bg-[#e1d9ca]'
+                }`}
+              >
+                {l.id}
+              </button>
+            ))}
+          </div>
+          <span className="text-[11px] text-[#5e6862]">
+            <span className="hidden sm:inline">Click or drag anywhere on plan to teleport 3D POV</span>
+            <span className="sm:hidden">Tap any room to jump into 3D POV</span>
+          </span>
+        </div>
+      )}
+
+      <div className="relative flex-1 overflow-hidden">
+        <svg
+          ref={svgRef}
+          viewBox={`${vbX} ${vbY} ${vbW} ${vbH}`}
+          className={`w-full h-full ${headless ? '' : 'cursor-crosshair'}`}
+          onPointerDown={onPointerDown}
+          onPointerMove={onPointerMove}
+          onPointerUp={onPointerUp}
+        >
+          {/* Plot lawn */}
+          <rect
+            x={plot.x_min}
+            y={plot.y_min}
+            width={plot.width}
+            height={plot.depth}
+            fill="#e2ebd9"
+            stroke="#5b7561"
+            strokeWidth={0.07}
+          />
+          {/* Road hint */}
+          {plot.road_side === 'north' && (
+            <g>
+              <rect
+                x={plot.x_min}
+                y={plot.y_min - 1.3}
+                width={plot.width}
+                height={1.3}
+                fill="#d8d7d0"
+              />
+              <text
+                x={plot.x_min + plot.width / 2}
+                y={plot.y_min - 0.55}
+                textAnchor="middle"
+                fontSize={0.34}
+                fill="#5e6460"
+                fontWeight={600}
+              >
+                ROAD / APPROACH
+              </text>
+            </g>
+          )}
+          {/* Driveway & entry walk */}
+          {plot.driveway && (
+            <rect
+              x={plot.driveway.x}
+              y={plot.driveway.y}
+              width={plot.driveway.w}
+              height={plot.driveway.d}
+              fill="#e6e2d8"
+              stroke="#c7c1b3"
+              strokeWidth={0.04}
+            />
+          )}
+          {plot.entry_walk && (
+            <rect
+              x={plot.entry_walk.x}
+              y={plot.entry_walk.y}
+              width={plot.entry_walk.w}
+              height={plot.entry_walk.d}
+              fill="#ded9cd"
+              stroke="#c7c1b3"
+              strokeWidth={0.04}
+            />
+          )}
+
+          {/* Ground-floor outline ghost when viewing 2F */}
+          {level.id !== compiled.levels[0].id &&
+            compiled.levels[0].rooms
+              .filter((r) => r.enclosed)
+              .map((r) => (
+                <polygon
+                  key={`ghost_${r.id}`}
+                  points={r.polygon.map((p) => p.join(',')).join(' ')}
+                  fill="#eae7df"
+                  stroke="#c6c2b8"
+                  strokeWidth={0.04}
+                  strokeDasharray="0.16 0.1"
+                />
+              ))}
+
+          {/* Rooms */}
+          {level.rooms.map((r) => {
+            const isSel = r.id === selectedRoomId || r.id === hoveredRoomId
+            return (
+              <g
+                key={r.id}
+                onMouseEnter={() => !headless && setHoveredRoomId(r.id)}
+                onMouseLeave={() => !headless && setHoveredRoomId(null)}
+                onClick={() => !headless && setSelectedRoomId(r.id)}
+              >
+                <polygon
+                  points={r.polygon.map((p) => p.join(',')).join(' ')}
+                  fill={ROOM_FILL[r.kind] || '#efe8dc'}
+                  stroke={isSel ? '#b86c36' : 'none'}
+                  strokeWidth={isSel ? 0.09 : 0}
+                />
+                {r.kind === 'deck' &&
+                  Array.from({ length: Math.floor((r.bounds[3] - r.bounds[1]) / 0.25) }).map((_, i) => (
+                    <line
+                      key={i}
+                      x1={r.bounds[0]}
+                      y1={r.bounds[1] + (i + 1) * 0.25}
+                      x2={r.bounds[2]}
+                      y2={r.bounds[1] + (i + 1) * 0.25}
+                      stroke="#c5a47d"
+                      strokeWidth={0.02}
+                    />
+                  ))}
+              </g>
+            )
+          })}
+
+          {/* Furniture silhouettes */}
+          {level.furniture.map((f) => {
+            const fill =
+              f.preset === 'tree' || f.preset === 'shrub'
+                ? '#95b383'
+                : f.preset === 'car'
+                  ? '#cfd7d8'
+                  : f.preset.startsWith('bed')
+                    ? '#fbf9f5'
+                    : f.preset === 'sofa'
+                      ? '#b4c2ae'
+                      : '#d6b68c'
+            return (
+              <g key={f.id} transform={`translate(${f.x} ${f.y}) rotate(${f.rot})`}>
+                {f.preset === 'tree' || f.preset === 'shrub' ? (
+                  <circle
+                    cx={0}
+                    cy={0}
+                    r={Math.min(f.w, f.d) * 0.45}
+                    fill={fill}
+                    fillOpacity={0.68}
+                    stroke="#5f7c50"
+                    strokeWidth={0.03}
+                  />
+                ) : (
+                  <rect
+                    x={-f.w / 2}
+                    y={-f.d / 2}
+                    width={f.w}
+                    height={f.d}
+                    rx={0.06}
+                    fill={fill}
+                    stroke="#6b6e68"
+                    strokeWidth={0.03}
+                  />
+                )}
+              </g>
+            )
+          })}
+
+          {/* Derived walls & openings */}
+          {level.walls.map((w) => {
+            const dx = (w.x2 - w.x1) / w.length
+            const dy = (w.y2 - w.y1) / w.length
+            return (
+              <g key={w.id}>
+                <line
+                  x1={w.x1}
+                  y1={w.y1}
+                  x2={w.x2}
+                  y2={w.y2}
+                  stroke={w.kind === 'exterior' ? '#2c3832' : '#58635d'}
+                  strokeWidth={w.thickness}
+                  strokeLinecap="square"
+                />
+                {w.openings.map((op) => {
+                  const ox1 = w.x1 + dx * op.t_start
+                  const oy1 = w.y1 + dy * op.t_start
+                  const ox2 = w.x1 + dx * op.t_end
+                  const oy2 = w.y1 + dy * op.t_end
+                  const color =
+                    op.kind === 'window' || op.kind === 'sliding_glass'
+                      ? '#2f8e8c'
+                      : op.kind === 'garage_door'
+                        ? '#7b807d'
+                        : '#b67d4a'
+                  return (
+                    <g key={op.id}>
+                      <line
+                        x1={ox1}
+                        y1={oy1}
+                        x2={ox2}
+                        y2={oy2}
+                        stroke="#f5f1e8"
+                        strokeWidth={w.thickness + 0.04}
+                      />
+                      <line
+                        x1={ox1}
+                        y1={oy1}
+                        x2={ox2}
+                        y2={oy2}
+                        stroke={color}
+                        strokeWidth={0.08}
+                        strokeDasharray={op.kind === 'sliding_glass' || op.kind === 'sliding_door' ? '0.35 0.06' : undefined}
+                      />
+                    </g>
+                  )
+                })}
+              </g>
+            )
+          })}
+
+          {/* Room labels + m² */}
+          {level.rooms.map((r) => {
+            const small = r.area_m2 < 3.5
+            return (
+              <g key={`lbl_${r.id}`} pointerEvents="none">
+                <text
+                  x={r.centroid[0]}
+                  y={r.centroid[1] - 0.05}
+                  textAnchor="middle"
+                  fontSize={small ? 0.22 : 0.28}
+                  fontWeight={650}
+                  fill="#1f2e28"
+                  paintOrder="stroke"
+                  stroke="#f5f1e8"
+                  strokeWidth={0.08}
+                >
+                  {r.name}
+                </text>
+                <text
+                  x={r.centroid[0]}
+                  y={r.centroid[1] + (small ? 0.22 : 0.28)}
+                  textAnchor="middle"
+                  fontSize={small ? 0.19 : 0.23}
+                  fill="#4c5c55"
+                  paintOrder="stroke"
+                  stroke="#f5f1e8"
+                  strokeWidth={0.07}
+                >
+                  {r.area_m2.toFixed(1)} m²
+                </text>
+              </g>
+            )
+          })}
+
+          {/* Plot outer dimensions */}
+          <text
+            x={plot.x_min + plot.width / 2}
+            y={plot.y_min + plot.depth + 0.72}
+            textAnchor="middle"
+            fontSize={0.42}
+            fontWeight={600}
+            fill="#34463d"
+          >
+            {plot.width.toFixed(1)} m × {plot.depth.toFixed(1)} m ({(plot.width * plot.depth).toFixed(0)} m²)
+          </text>
+
+          {/* Drag aim arrow when teleporting */}
+          {dragOrigin && dragCurrent && (
+            <line
+              x1={dragOrigin[0]}
+              y1={dragOrigin[1]}
+              x2={dragCurrent[0]}
+              y2={dragCurrent[1]}
+              stroke="#c96b2c"
+              strokeWidth={0.12}
+              strokeDasharray="0.2 0.1"
+            />
+          )}
+
+          {/* Live 3D Camera Position & FOV Cone */}
+          {!headless && (
+            <g pointerEvents="none">
+              <path d={camCone.path} fill="#d97736" fillOpacity={0.22} />
+              <circle
+                cx={camCone.cx}
+                cy={camCone.cy}
+                r={0.22}
+                fill="#d97736"
+                stroke="#ffffff"
+                strokeWidth={0.07}
+              />
+            </g>
+          )}
+        </svg>
+
+        {/* Bottom-left room hover inspector */}
+        {!headless && inspectedRoom && (
+          <div className="absolute bottom-2 left-2 right-2 px-3 py-2 rounded-lg bg-[#1d221f]/90 text-[#f3efe8] text-xs backdrop-blur-sm shadow-lg pointer-events-none">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold text-[#e6c499]">{inspectedRoom.name}</span>
+              <span className="font-mono text-[11px]">
+                {inspectedRoom.area_m2.toFixed(2)} m² ·{' '}
+                {(inspectedRoom.bounds[2] - inspectedRoom.bounds[0]).toFixed(2)} ×{' '}
+                {(inspectedRoom.bounds[3] - inspectedRoom.bounds[1]).toFixed(2)} m
+              </span>
+            </div>
+            {inspectedRoom.notes && (
+              <p className="mt-1 text-[11px] text-[#cfd5cf] leading-snug">{inspectedRoom.notes}</p>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

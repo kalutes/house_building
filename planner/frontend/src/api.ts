@@ -1,0 +1,41 @@
+import type { CompiledLayout, LayoutSummary, SnapshotMeta, SpecDoc } from './types'
+
+export async function fetchDocs(): Promise<SpecDoc[]> {
+  const res = await fetch('/api/docs')
+  if (!res.ok) throw new Error('Failed to load docs')
+  return res.json()
+}
+
+export async function fetchLayouts(): Promise<LayoutSummary[]> {
+  const res = await fetch('/api/layouts')
+  if (!res.ok) throw new Error('Failed to load layouts')
+  return res.json()
+}
+
+export async function fetchCompiledLayout(id: string): Promise<CompiledLayout> {
+  const res = await fetch(`/api/layouts/${encodeURIComponent(id)}`)
+  if (!res.ok) throw new Error(`Failed to load layout ${id}`)
+  return res.json()
+}
+
+export async function fetchSnapshots(layoutId?: string): Promise<SnapshotMeta[]> {
+  const q = layoutId ? `?layout_id=${encodeURIComponent(layoutId)}` : ''
+  const res = await fetch(`/api/snapshots${q}`)
+  if (!res.ok) throw new Error('Failed to load snapshots')
+  return res.json()
+}
+
+export async function postSnapshot(payload: {
+  layout_id: string
+  label: string
+  image_data_url: string
+  camera: Record<string, unknown>
+}): Promise<SnapshotMeta> {
+  const res = await fetch('/api/snapshots', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) throw new Error('Failed to save snapshot')
+  return res.json()
+}

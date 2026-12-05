@@ -1,0 +1,17 @@
+.git
+.gitignore
+.github
+.obsidian
+.livesync-snapshot.json
+AGENTS.md
+docs
+layouts
+examples
+**/__pycache__
+**/.pytest_cache
+planner/backend/.venv
+planner/frontend/node_modules
+planner/frontend/dist
+layouts/.history
+*.pyc
+.DS_Store

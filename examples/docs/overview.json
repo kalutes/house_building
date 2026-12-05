@@ -1,0 +1,22 @@
+{
+  "slug": "overview",
+  "order": 1,
+  "group": "core",
+  "group_label": { "en": "Core Specification", "ja": "基本仕様・概要" },
+  "label": { "en": "Sample Spec", "ja": "サンプル仕様" },
+  "title": { "en": "Sample Project Specification", "ja": "サンプル要望仕様書" },
+  "sections": [
+    {
+      "id": "sample_section",
+      "title": { "en": "General Requirements", "ja": "基本要件" },
+      "requirements": [
+        {
+          "id": "sample_req",
+          "name": { "en": "Natural timber finish", "ja": "天然木の仕上げ" },
+          "spec": { "en": "Use natural wood flooring and warm interior finishes.", "ja": "天然木フローリングと温かみのある自然素材仕上げを採用。" },
+          "priority": "required"
+        }
+      ]
+    }
+  ]
+}

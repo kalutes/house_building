@@ -1,0 +1,519 @@
+import React, { useMemo } from 'react'
+import * as THREE from 'three'
+import type { CompiledLayout, DerivedRoom, DerivedWall, LevelGeometry, RoofSlab } from '../types'
+import type { CutawayMode } from '../store'
+import { getMaterialPalette, type MaterialPalette } from './Materials'
+import { Furniture3D } from './Furniture3D'
+
+interface Props {
+  compiled: CompiledLayout
+  cutaway: CutawayMode
+  selectedRoomId: string | null
+}
+
+function makeShape(polygon: [number, number][], holes: [number, number][][] = []): THREE.Shape {
+  const shape = new THREE.Shape()
+  polygon.forEach(([x, y], i) => {
+    if (i === 0) shape.moveTo(x, y)
+    else shape.lineTo(x, y)
+  })
+  shape.closePath()
+  for (const h of holes) {
+    if (h.length < 3) continue
+    const path = new THREE.Path()
+    h.forEach(([x, y], i) => {
+      if (i === 0) path.moveTo(x, y)
+      else path.lineTo(x, y)
+    })
+    path.closePath()
+    shape.holes.push(path)
+  }
+  return shape
+}
+
+function RoomFloor({
+  room,
+  elevation,
+  slabThickness,
+  palette,
+  highlighted,
+}: {
+  room: DerivedRoom
+  elevation: number
+  slabThickness: number
+  palette: MaterialPalette
+  highlighted: boolean
+}) {
+  const geom = useMemo(() => {
+    const shape = makeShape(room.polygon)
+    const depth = room.kind === 'deck' || room.kind === 'balcony' ? 0.14 : slabThickness
+    return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false })
+  }, [room.polygon, room.kind, slabThickness])
+
+  if (room.open_to_below || room.floor_material === 'none') return null
+
+  const mat =
+    room.floor_material === 'cedar_deck'
+      ? palette.cedarDeck
+      : room.floor_material === 'tile'
+        ? palette.tile
+        : room.floor_material === 'stone'
+          ? palette.stone
+          : room.floor_material === 'concrete'
+            ? palette.concrete
+            : room.floor_material === 'grass'
+              ? palette.grass
+              : palette.oak
+
+  const topY = room.kind === 'deck' ? elevation + 0.08 : elevation + 0.005
+
+  return (
+    <group>
+      <mesh
+        geometry={geom}
+        material={mat}
+        position={[0, topY, 0]}
+        rotation={[Math.PI / 2, 0, 0]}
+        receiveShadow
+        castShadow={room.kind === 'balcony' || room.kind === 'deck'}
+      />
+      {highlighted && (
+        <mesh
+          geometry={geom}
+          position={[0, topY + 0.015, 0]}
+          rotation={[Math.PI / 2, 0, 0]}
+        >
+          <meshBasicMaterial color="#e09f5a" transparent opacity={0.28} depthWrite={false} />
+        </mesh>
+      )}
+      {/* Balcony railings */}
+      {room.railing_edges.length > 0 && (() => {
+        const [minx, miny, maxx, maxy] = room.bounds
+        const rh = 1.05
+        const edges: Array<{ key: string; pos: [number, number, number]; len: number; rotY: number }> = []
+        if (room.railing_edges.includes('north'))
+          edges.push({ key: 'n', pos: [(minx + maxx) / 2, topY, miny + 0.04], len: maxx - minx, rotY: 0 })
+        if (room.railing_edges.includes('south'))
+          edges.push({ key: 's', pos: [(minx + maxx) / 2, topY, maxy - 0.04], len: maxx - minx, rotY: 0 })
+        if (room.railing_edges.includes('west'))
+          edges.push({ key: 'w', pos: [minx + 0.04, topY, (miny + maxy) / 2], len: maxy - miny, rotY: Math.PI / 2 })
+        if (room.railing_edges.includes('east'))
+          edges.push({ key: 'e', pos: [maxx - 0.04, topY, (miny + maxy) / 2], len: maxy - miny, rotY: Math.PI / 2 })
+
+        return edges.map((e) => (
+          <group key={e.key} position={e.pos} rotation={[0, e.rotY, 0]}>
+            {/* Top timber rail */}
+            <mesh position={[0, rh, 0]} castShadow>
+              <boxGeometry args={[e.len, 0.055, 0.07]} />
+              <meshStandardMaterial color="#a97b50" roughness={0.7} />
+            </mesh>
+            {/* Mid bar */}
+            <mesh position={[0, rh * 0.52, 0]}>
+              <boxGeometry args={[e.len, 0.025, 0.025]} />
+              <meshStandardMaterial color="#2f3330" roughness={0.45} metalness={0.35} />
+            </mesh>
+            {/* Subtle glass balustrade */}
+            <mesh position={[0, rh * 0.5, 0]} material={palette.glass}>
+              <boxGeometry args={[e.len - 0.06, rh - 0.08, 0.015]} />
+            </mesh>
+            {/* Vertical posts */}
+            {[-e.len / 2 + 0.04, 0, e.len / 2 - 0.04].map((px, idx) => (
+              <mesh key={idx} position={[px, rh / 2, 0]} castShadow>
+                <boxGeometry args={[0.045, rh, 0.045]} />
+                <meshStandardMaterial color="#2f3330" roughness={0.45} metalness={0.35} />
+              </mesh>
+            ))}
+          </group>
+        ))
+      })()}
+    </group>
+  )
+}
+
+function WallMesh({
+  wall,
+  elevation,
+  slabThickness,
+  isTopLevel,
+  palette,
+}: {
+  wall: DerivedWall
+  elevation: number
+  slabThickness: number
+  isTopLevel: boolean
+  palette: MaterialPalette
+}) {
+  const dx = wall.x2 - wall.x1
+  const dz = wall.y2 - wall.y1
+  const angle = Math.atan2(-dz, dx)
+  const L = wall.length
+  const H = wall.kind === 'exterior' && !isTopLevel ? wall.height + slabThickness : wall.height
+  const T = wall.thickness
+
+  // Determine which BoxGeometry side (+Z index 4 vs -Z index 5) faces exterior
+  const localPlusZ_x = -dz / L
+  const localPlusZ_z = dx / L
+  const plusZIsExterior = localPlusZ_x * wall.nx + localPlusZ_z * wall.ny >= 0
+
+  const extMat =
+    wall.kind === 'exterior'
+      ? wall.exterior_material === 'cedar'
+        ? palette.cedar
+        : palette.charcoal
+      : palette.plaster
+
+  // BoxGeometry material groups: [+X, -X, +Y, -Y, +Z, -Z]
+  const boxMaterials = useMemo(() => {
+    const posZ = plusZIsExterior ? extMat : palette.plaster
+    const negZ = plusZIsExterior ? palette.plaster : extMat
+    const edgeMat = wall.kind === 'exterior' ? extMat : palette.plaster
+    return [edgeMat, edgeMat, palette.plaster, palette.plaster, posZ, negZ]
+  }, [extMat, palette.plaster, plusZIsExterior, wall.kind])
+
+  // Build rectangular solid wall segments around openings
+  const segments: Array<{ key: string; x: number; y: number; w: number; h: number }> = []
+  let cursor = 0
+  for (const op of wall.openings) {
+    if (op.t_start > cursor + 0.01) {
+      const w = op.t_start - cursor
+      segments.push({ key: `pier_${cursor}`, x: cursor + w / 2, y: H / 2, w, h: H })
+    }
+    const ow = op.t_end - op.t_start
+    const ox = op.t_start + ow / 2
+    if (op.sill > 0.02) {
+      segments.push({ key: `sill_${op.id}`, x: ox, y: op.sill / 2, w: ow, h: op.sill })
+    }
+    const topY = op.sill + op.height
+    if (H - topY > 0.02) {
+      const hh = H - topY
+      segments.push({ key: `head_${op.id}`, x: ox, y: topY + hh / 2, w: ow, h: hh })
+    }
+    cursor = Math.max(cursor, op.t_end)
+  }
+  if (L - cursor > 0.01) {
+    const w = L - cursor
+    segments.push({ key: `pier_end`, x: cursor + w / 2, y: H / 2, w, h: H })
+  }
+
+  return (
+    <group position={[wall.x1, elevation, wall.y1]} rotation={[0, angle, 0]}>
+      {segments.map((s) => (
+        <mesh
+          key={s.key}
+          position={[s.x, s.y, 0]}
+          material={boxMaterials}
+          castShadow
+          receiveShadow
+        >
+          <boxGeometry args={[s.w, s.h, T]} />
+        </mesh>
+      ))}
+
+      {/* Render windows, sliding glass doors, timber doors, garage doors */}
+      {wall.openings.map((op) => {
+        const ow = op.t_end - op.t_start
+        const ox = op.t_start + ow / 2
+        const oy = op.sill + op.height / 2
+        const f = 0.045
+
+        if (op.kind === 'window' || op.kind === 'sliding_glass') {
+          const isWide = ow > 1.3
+          return (
+            <group key={op.id} position={[ox, oy, 0]}>
+              {/* Outer dark architectural frame */}
+              <mesh position={[0, op.height / 2 - f / 2, 0]} material={palette.frameDark}>
+                <boxGeometry args={[ow, f, T * 0.72]} />
+              </mesh>
+              <mesh position={[0, -op.height / 2 + f / 2, 0]} material={palette.frameDark}>
+                <boxGeometry args={[ow, f, T * 0.72]} />
+              </mesh>
+              <mesh position={[-ow / 2 + f / 2, 0, 0]} material={palette.frameDark}>
+                <boxGeometry args={[f, op.height, T * 0.72]} />
+              </mesh>
+              <mesh position={[ow / 2 - f / 2, 0, 0]} material={palette.frameDark}>
+                <boxGeometry args={[f, op.height, T * 0.72]} />
+              </mesh>
+              {/* Center mullion for wide sliders/windows */}
+              {isWide && (
+                <mesh position={[0, 0, 0]} material={palette.frameDark}>
+                  <boxGeometry args={[0.04, op.height - f * 2, 0.06]} />
+                </mesh>
+              )}
+              {/* Translucent glass pane */}
+              <mesh material={palette.glass}>
+                <boxGeometry args={[ow - f * 2, op.height - f * 2, 0.018]} />
+              </mesh>
+            </group>
+          )
+        }
+
+        if (op.kind === 'garage_door') {
+          return (
+            <group key={op.id} position={[ox, oy, 0]}>
+              <mesh castShadow receiveShadow>
+                <boxGeometry args={[ow - 0.04, op.height - 0.04, 0.08]} />
+                <meshStandardMaterial color="#494f4b" roughness={0.62} metalness={0.22} />
+              </mesh>
+              {/* Subtle horizontal panel lines */}
+              {[-0.6, -0.15, 0.3, 0.75].map((dy, idx) => (
+                <mesh key={idx} position={[0, dy, 0.042]}>
+                  <boxGeometry args={[ow - 0.08, 0.018, 0.01]} />
+                  <meshStandardMaterial color="#2a2d2b" roughness={0.7} />
+                </mesh>
+              ))}
+            </group>
+          )
+        }
+
+        if (op.kind === 'door' || op.kind === 'sliding_door') {
+          const isExteriorDoor = wall.kind === 'exterior'
+          return (
+            <group key={op.id} position={[ox, oy, 0]}>
+              {/* Clean timber door jamb */}
+              <mesh position={[-ow / 2 + 0.025, 0, 0]} material={palette.woodDoor}>
+                <boxGeometry args={[0.05, op.height, T + 0.02]} />
+              </mesh>
+              <mesh position={[ow / 2 - 0.025, 0, 0]} material={palette.woodDoor}>
+                <boxGeometry args={[0.05, op.height, T + 0.02]} />
+              </mesh>
+              <mesh position={[0, op.height / 2 - 0.025, 0]} material={palette.woodDoor}>
+                <boxGeometry args={[ow, 0.05, T + 0.02]} />
+              </mesh>
+              {/* Exterior front door is closed; interior doors are slid/swung open so WASD walkthrough glides right through */}
+              {isExteriorDoor ? (
+                <mesh castShadow receiveShadow material={palette.woodDoor}>
+                  <boxGeometry args={[ow - 0.08, op.height - 0.04, 0.06]} />
+                </mesh>
+              ) : op.kind === 'sliding_door' ? (
+                <mesh position={[ow * 0.38, 0, T * 0.36]} castShadow material={palette.woodDoor}>
+                  <boxGeometry args={[ow * 0.55, op.height - 0.05, 0.038]} />
+                </mesh>
+              ) : (
+                <group position={[-ow / 2 + 0.04, 0, T / 2]} rotation={[0, -Math.PI * 0.42, 0]}>
+                  <mesh position={[(ow - 0.08) / 2, 0, 0]} castShadow material={palette.woodDoor}>
+                    <boxGeometry args={[ow - 0.08, op.height - 0.05, 0.038]} />
+                  </mesh>
+                </group>
+              )}
+            </group>
+          )
+        }
+
+        return null
+      })}
+    </group>
+  )
+}
+
+function RoofMesh({ roof, palette }: { roof: RoofSlab; palette: MaterialPalette }) {
+  const geom = useMemo(() => {
+    const shape = makeShape(roof.polygon, roof.holes)
+    return new THREE.ExtrudeGeometry(shape, { depth: roof.thickness, bevelEnabled: false })
+  }, [roof.polygon, roof.holes, roof.thickness])
+
+  return (
+    <group>
+      {/* Top standing-seam slate roof */}
+      <mesh
+        geometry={geom}
+        material={palette.slateRoof}
+        position={[0, roof.elevation + roof.thickness, 0]}
+        rotation={[Math.PI / 2, 0, 0]}
+        castShadow
+        receiveShadow
+      />
+      {/* Warm cedar soffit underside */}
+      <mesh
+        geometry={geom}
+        material={palette.soffitWood}
+        position={[0, roof.elevation + 0.03, 0]}
+        rotation={[Math.PI / 2, 0, 0]}
+        receiveShadow
+      />
+    </group>
+  )
+}
+
+function LevelGroup({
+  level,
+  isTopLevel,
+  palette,
+  selectedRoomId,
+}: {
+  level: LevelGeometry
+  isTopLevel: boolean
+  palette: MaterialPalette
+  selectedRoomId: string | null
+}) {
+  return (
+    <group>
+      {level.rooms.map((r) => (
+        <RoomFloor
+          key={r.id}
+          room={r}
+          elevation={level.elevation}
+          slabThickness={level.slab_thickness}
+          palette={palette}
+          highlighted={selectedRoomId === r.id}
+        />
+      ))}
+      {level.walls.map((w) => (
+        <WallMesh
+          key={w.id}
+          wall={w}
+          elevation={level.elevation}
+          slabThickness={level.slab_thickness}
+          isTopLevel={isTopLevel}
+          palette={palette}
+        />
+      ))}
+      <Furniture3D
+        items={level.furniture}
+        levelElevation={level.elevation}
+        levelHeight={level.height}
+      />
+    </group>
+  )
+}
+
+export const Scene3D: React.FC<Props> = ({ compiled, cutaway, selectedRoomId }) => {
+  const palette = useMemo(() => getMaterialPalette(), [])
+  const { plot } = compiled.spec
+
+  const showLevel = (idx: number) => {
+    if (cutaway === '1F') return idx === 0
+    if (cutaway === '2F') return idx === 1
+    return true
+  }
+
+  const showRoofs = cutaway === 'full'
+
+  const centerX = plot.x_min + plot.width / 2
+  const centerZ = plot.y_min + plot.depth / 2
+
+  return (
+    <group>
+      {/* Warm daylight sky & architectural lighting */}
+      <color attach="background" args={['#dbe6ef']} />
+      <fog attach="fog" args={['#dbe6ef', 42, 95]} />
+
+      <hemisphereLight args={['#f6f9ff', '#b9a88c', 0.85]} />
+      <directionalLight
+        position={[centerX + 12, 20, centerZ + 14]}
+        intensity={1.75}
+        color="#fff6e6"
+        castShadow
+        shadow-mapSize-width={2048}
+        shadow-mapSize-height={2048}
+        shadow-camera-left={-22}
+        shadow-camera-right={22}
+        shadow-camera-top={22}
+        shadow-camera-bottom={-22}
+        shadow-camera-near={2}
+        shadow-camera-far={60}
+        shadow-bias={-0.0005}
+      />
+      {/* Gentle cool sky fill from north/opposite side */}
+      <directionalLight position={[centerX - 10, 12, centerZ - 12]} intensity={0.42} color="#d6e6f7" />
+      {/* Warm interior ambient glow inside LDK & courtyard */}
+      <pointLight position={[2.6, 2.2, 6.2]} intensity={0.45} distance={14} color="#ffe8c4" />
+      <pointLight position={[6.5, 2.4, 8.2]} intensity={0.35} distance={14} color="#fff1d8" />
+
+      {/* Surrounding ground plane */}
+      <mesh position={[centerX, -0.06, centerZ]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+        <planeGeometry args={[140, 140]} />
+        <meshStandardMaterial color="#cfd6c8" roughness={0.96} />
+      </mesh>
+
+      {/* Plot lawn */}
+      <mesh
+        position={[centerX, -0.015, centerZ]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        material={palette.grass}
+        receiveShadow
+      >
+        <planeGeometry args={[plot.width, plot.depth]} />
+      </mesh>
+
+      {/* Road strip along road_side */}
+      {plot.road_side === 'north' && (
+        <mesh position={[centerX, -0.01, plot.y_min - 2.2]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+          <planeGeometry args={[plot.width + 16, 4.4]} />
+          <meshStandardMaterial color="#676b6a" roughness={0.92} />
+        </mesh>
+      )}
+
+      {/* Driveway & Entry Walk */}
+      {plot.driveway && (
+        <mesh
+          position={[plot.driveway.x + plot.driveway.w / 2, 0.002, plot.driveway.y + plot.driveway.d / 2]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          material={palette.concrete}
+          receiveShadow
+        >
+          <planeGeometry args={[plot.driveway.w, plot.driveway.d]} />
+        </mesh>
+      )}
+      {plot.entry_walk && (
+        <mesh
+          position={[plot.entry_walk.x + plot.entry_walk.w / 2, 0.005, plot.entry_walk.y + plot.entry_walk.d / 2]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          material={palette.stone}
+          receiveShadow
+        >
+          <planeGeometry args={[plot.entry_walk.w, plot.entry_walk.d]} />
+        </mesh>
+      )}
+
+      {/* Warm timber privacy fence around sides & back of plot */}
+      {plot.fence_height > 0 && (
+        <group>
+          {/* West fence */}
+          <mesh
+            position={[plot.x_min, plot.fence_height / 2, plot.y_min + plot.depth * 0.62]}
+            material={palette.cedar}
+            castShadow
+            receiveShadow
+          >
+            <boxGeometry args={[0.08, plot.fence_height, plot.depth * 0.76]} />
+          </mesh>
+          {/* East fence */}
+          <mesh
+            position={[plot.x_min + plot.width, plot.fence_height / 2, plot.y_min + plot.depth * 0.62]}
+            material={palette.cedar}
+            castShadow
+            receiveShadow
+          >
+            <boxGeometry args={[0.08, plot.fence_height, plot.depth * 0.76]} />
+          </mesh>
+          {/* South rear fence */}
+          <mesh
+            position={[centerX, plot.fence_height / 2, plot.y_min + plot.depth]}
+            material={palette.cedar}
+            castShadow
+            receiveShadow
+          >
+            <boxGeometry args={[plot.width, plot.fence_height, 0.08]} />
+          </mesh>
+        </group>
+      )}
+
+      {/* Building levels */}
+      {compiled.levels.map((lvl, idx) =>
+        showLevel(idx) ? (
+          <LevelGroup
+            key={lvl.id}
+            level={lvl}
+            isTopLevel={idx === compiled.levels.length - 1 || cutaway === '1F'}
+            palette={palette}
+            selectedRoomId={selectedRoomId}
+          />
+        ) : null
+      )}
+
+      {/* Roofs */}
+      {showRoofs &&
+        compiled.roofs.map((roof) => <RoofMesh key={roof.id} roof={roof} palette={palette} />)}
+    </group>
+  )
+}
