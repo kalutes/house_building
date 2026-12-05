@@ -44,11 +44,13 @@ function RoomFloor({
   palette: MaterialPalette
   highlighted: boolean
 }) {
+  const floorElev = room.floor_elevation ?? 0
   const geom = useMemo(() => {
     const shape = makeShape(room.polygon)
-    const depth = room.kind === 'deck' || room.kind === 'balcony' ? 0.14 : slabThickness
+    const baseDepth = room.kind === 'deck' || room.kind === 'balcony' ? 0.14 : slabThickness
+    const depth = baseDepth + Math.max(0, floorElev)
     return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false })
-  }, [room.polygon, room.kind, slabThickness])
+  }, [room.polygon, room.kind, slabThickness, floorElev])
 
   const showFloor = !room.open_to_below && room.floor_material !== 'none'
   if (!showFloor && room.railing_edges.length === 0) return null
@@ -72,18 +74,25 @@ function RoomFloor({
                     ? palette.grass
                     : palette.oak
 
-  const topY = room.kind === 'deck' ? elevation + 0.08 : elevation + 0.005
+  const topY =
+    (room.kind === 'deck' ? elevation + 0.08 : elevation + 0.005) + floorElev
+
+  // Raised platforms (小上がり) use the floor texture on top and warm timber fascia along the step riser
+  const meshMaterial = useMemo(
+    () => (floorElev > 0.01 ? [mat, palette.oak] : mat),
+    [floorElev, mat, palette.oak]
+  )
 
   return (
     <group>
       {showFloor && (
         <mesh
           geometry={geom}
-          material={mat}
+          material={meshMaterial}
           position={[0, topY, 0]}
           rotation={[Math.PI / 2, 0, 0]}
           receiveShadow
-          castShadow={room.kind === 'balcony' || room.kind === 'deck'}
+          castShadow={room.kind === 'balcony' || room.kind === 'deck' || floorElev > 0.01}
         />
       )}
       {showFloor && highlighted && (

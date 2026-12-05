@@ -31,7 +31,7 @@ COORDINATE & SCHEMA RULES (ALL UNITS IN METERS):
 - Floor materials: oak | cherry | hinoki | tatami | tile | stone | concrete | cedar_deck | grass | none.
 - Optional top-level style fields: `exterior_material: charcoal | plaster | cedar`, `eave_overhang: 0.28..0.90`.
 - Optional level field: `is_loft: true` for low-ceiling attic storage lofts (excluded from house floor area & FAR).
-- Optional room fields: `open_to_below: true` (for stairs & double-height `void` 吹抜), `covered: true` (for covered porches/engawa under lower eaves), `railing_edges: [north, south, east, west]`, `railing_style: glass | wood_slats`.
+- Optional room fields: `floor_elevation: 0.22` (for raised koagari tatami platforms/steps), `open_to_below: true` (for stairs & double-height `void` 吹抜), `covered: true` (for covered porches/engawa under lower eaves), `railing_edges: [north, south, east, west]`, `railing_style: glass | wood_slats`.
 - Each room defines EITHER `rect: [x, y, width, depth]` OR `polygon: [[x1, y1], [x2, y2], ...]`.
 - `openings` MUST lie directly on a derived wall segment (exact collinear x1,y1 -> x2,y2 along a room edge!).
   - Opening kinds: door | sliding_door | sliding_glass | window | garage_door | opening.

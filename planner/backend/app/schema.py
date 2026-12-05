@@ -62,6 +62,7 @@ class RoomSpec(BaseModel):
     polygon: Optional[list[tuple[float, float]]] = None
     enclosed: Optional[bool] = None
     floor_material: Optional[str] = None
+    floor_elevation: float = 0.0
     open_to: list[str] = Field(default_factory=list)
     open_to_below: bool = False
     covered: bool = False
@@ -208,6 +209,7 @@ class DerivedRoom(BaseModel):
     bounds: tuple[float, float, float, float]  # minx, miny, maxx, maxy
     enclosed: bool
     floor_material: str
+    floor_elevation: float = 0.0
     open_to_below: bool
     railing_edges: list[str]
     railing_style: Literal["glass", "wood_slats"] = "glass"

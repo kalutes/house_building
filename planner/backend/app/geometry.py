@@ -216,6 +216,7 @@ def _derive_level(
                 bounds=(round(minx, 3), round(miny, 3), round(maxx, 3), round(maxy, 3)),
                 enclosed=bool(r.enclosed),
                 floor_material=r.floor_material or "oak",
+                floor_elevation=float(r.floor_elevation),
                 open_to_below=r.open_to_below,
                 railing_edges=list(r.railing_edges),
                 railing_style=r.railing_style,

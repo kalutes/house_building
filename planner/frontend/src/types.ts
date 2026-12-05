@@ -56,6 +56,7 @@ export interface DerivedRoom {
   bounds: [number, number, number, number]
   enclosed: boolean
   floor_material: string
+  floor_elevation?: number
   open_to_below: boolean
   railing_edges: string[]
   railing_style?: 'glass' | 'wood_slats'
