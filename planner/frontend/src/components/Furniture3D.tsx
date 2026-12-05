@@ -452,6 +452,82 @@ function Piece({ item, levelHeight }: { item: FurnitureSpec; levelHeight: number
       )
     }
 
+    case 'round_dining_table': {
+      const r = Math.min(w, d) / 2
+      return (
+        <group>
+          <mesh position={[0, 0.73, 0]} castShadow receiveShadow>
+            <cylinderGeometry args={[r, r, 0.05, 28]} />
+            <meshStandardMaterial color={item.color ?? WOOD} roughness={0.62} />
+          </mesh>
+          {[0, 1, 2, 3].map((i) => {
+            const ang = (i * Math.PI) / 2 + Math.PI / 4
+            const lx = Math.cos(ang) * (r * 0.6)
+            const lz = Math.sin(ang) * (r * 0.6)
+            return (
+              <mesh key={`leg_${i}`} position={[lx, 0.36, lz]} castShadow>
+                <cylinderGeometry args={[0.028, 0.022, 0.72, 10]} />
+                <meshStandardMaterial color={WOOD_DARK} roughness={0.7} />
+              </mesh>
+            )
+          })}
+          {[0, 1, 2, 3].map((i) => {
+            const ang = (i * Math.PI) / 2 + Math.PI / 4
+            const cx = Math.cos(ang) * (r + 0.3)
+            const cz = Math.sin(ang) * (r + 0.3)
+            return (
+              <group key={`ch_${i}`} position={[cx, 0, cz]} rotation={[0, -ang - Math.PI / 2, 0]}>
+                <mesh position={[0, 0.44, 0]} castShadow>
+                  <boxGeometry args={[0.42, 0.04, 0.42]} />
+                  <meshStandardMaterial color={WOOD} roughness={0.68} />
+                </mesh>
+                <mesh position={[0, 0.66, 0.19]} castShadow>
+                  <boxGeometry args={[0.42, 0.38, 0.035]} />
+                  <meshStandardMaterial color={WOOD} roughness={0.68} />
+                </mesh>
+              </group>
+            )
+          })}
+        </group>
+      )
+    }
+
+    case 'window_bench':
+      return (
+        <group>
+          <mesh position={[0, 0.42, 0]} castShadow receiveShadow>
+            <boxGeometry args={[w, 0.06, d]} />
+            <meshStandardMaterial color={item.color ?? WOOD} roughness={0.62} />
+          </mesh>
+          <mesh position={[0, 0.2, 0]} castShadow receiveShadow>
+            <boxGeometry args={[w - 0.08, 0.38, d - 0.08]} />
+            <meshStandardMaterial color={WOOD_DARK} roughness={0.72} />
+          </mesh>
+        </group>
+      )
+
+    case 'attic_hatch':
+      return (
+        <group>
+          <mesh position={[0, 0.015, 0]} receiveShadow>
+            <boxGeometry args={[w, 0.03, d]} />
+            <meshStandardMaterial color="#b38858" roughness={0.75} />
+          </mesh>
+          <mesh position={[0, 0.035, 0]}>
+            <boxGeometry args={[w - 0.08, 0.012, d - 0.08]} />
+            <meshStandardMaterial color="#8e6942" roughness={0.8} />
+          </mesh>
+        </group>
+      )
+
+    case 'ac_unit':
+      return (
+        <mesh position={[0, 0.22, 0]} castShadow>
+          <boxGeometry args={[w, 0.28, d]} />
+          <meshStandardMaterial color="#f2f1ed" roughness={0.35} />
+        </mesh>
+      )
+
     case 'shrub': {
       const sh = item.h ?? 0.95
       return (

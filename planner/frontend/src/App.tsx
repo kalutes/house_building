@@ -314,6 +314,7 @@ export const App: React.FC = () => {
                 <span className="text-[#69716b]">·</span>
                 <span className="text-[#c7cec8]">
                   1F {m.house_1f_m2.toFixed(0)} + 2F {m.house_2f_m2.toFixed(0)}
+                  {m.loft_m2 && m.loft_m2 > 0 ? ` (+Loft ${m.loft_m2.toFixed(1)})` : ''}
                 </span>
                 <span className="text-[#69716b]">·</span>
                 <span className="text-[#c7cec8]">Garage {m.garage_m2.toFixed(1)} m²</span>
@@ -360,8 +361,7 @@ export const App: React.FC = () => {
               [
                 ['full', 'Full'],
                 ['no_roof', 'No Roof'],
-                ['1F', '1F'],
-                ['2F', '2F'],
+                ...compiled.levels.map((l) => [l.id, l.id] as [CutawayMode, string]),
               ] as [CutawayMode, string][]
             ).map(([val, lbl]) => (
               <button
@@ -484,14 +484,15 @@ export const App: React.FC = () => {
                   {compiled.levels.map((lvl) => (
                     <button
                       key={lvl.id}
-                      onClick={() =>
+                      onClick={() => {
+                        const eyeOff = Math.min(1.58, Math.max(0.95, lvl.height - 0.35))
                         requestCamera({
                           mode: 'walk',
-                          pos: [cameraPose.pos[0], lvl.elevation + 1.58, cameraPose.pos[2]],
-                          target: [cameraPose.target[0], lvl.elevation + 1.48, cameraPose.target[2]],
+                          pos: [cameraPose.pos[0], lvl.elevation + eyeOff, cameraPose.pos[2]],
+                          target: [cameraPose.target[0], lvl.elevation + eyeOff - 0.1, cameraPose.target[2]],
                           fov: cameraPose.fov,
                         })
-                      }
+                      }}
                       className="px-2 py-0.5 rounded bg-[#191c1a]/82 text-[10px] font-semibold text-[#e8d2b4] border border-[#3f4641] backdrop-blur-sm"
                     >
                       {lvl.id}
@@ -594,7 +595,10 @@ export const App: React.FC = () => {
               <div className="p-2 rounded-lg bg-[#242826]">
                 <div className="text-[#9aa39c]">House Total</div>
                 <div className="text-sm font-bold text-[#f3efe8]">{m.house_total_m2.toFixed(1)} m²</div>
-                <div className="text-[10px] text-[#a7b0a9]">1F {m.house_1f_m2.toFixed(1)} · 2F {m.house_2f_m2.toFixed(1)}</div>
+                <div className="text-[10px] text-[#a7b0a9]">
+                  1F {m.house_1f_m2.toFixed(1)} · 2F {m.house_2f_m2.toFixed(1)}
+                  {m.loft_m2 && m.loft_m2 > 0 ? ` · Loft ${m.loft_m2.toFixed(1)}` : ''}
+                </div>
               </div>
               <div className="p-2 rounded-lg bg-[#242826]">
                 <div className="text-[#9aa39c]">Garage / Deck</div>
@@ -639,7 +643,11 @@ export const App: React.FC = () => {
           </button>
           <button
             onClick={() => {
-              const order: CutawayMode[] = ['full', 'no_roof', '1F', '2F']
+              const order: CutawayMode[] = [
+                'full',
+                'no_roof',
+                ...compiled.levels.map((l) => l.id),
+              ]
               const next = order[(order.indexOf(cutaway) + 1) % order.length]
               setCutaway(next)
             }}

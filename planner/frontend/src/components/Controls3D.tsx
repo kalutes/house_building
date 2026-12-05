@@ -134,6 +134,14 @@ export const Controls3D: React.FC<Props> = ({ isHeadlessRender = false }) => {
             compiled.levels[1].elevation + 1.58,
             camera.position.z
           )
+        } else if (k === '3' && compiled?.levels[2]) {
+          const lvl = compiled.levels[2]
+          const eyeOff = Math.min(1.58, Math.max(0.95, lvl.height - 0.35))
+          walkState.current.targetPos = new THREE.Vector3(
+            camera.position.x,
+            lvl.elevation + eyeOff,
+            camera.position.z
+          )
         } else if (k === 'f') {
           if (document.pointerLockElement === dom) document.exitPointerLock()
           else dom.requestPointerLock?.()

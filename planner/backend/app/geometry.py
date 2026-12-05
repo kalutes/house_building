@@ -187,10 +187,14 @@ def _snap_openings(
 
 
 def _derive_level(
-    level: LevelSpec, courtyard: RectBox | None, warnings: list[str]
-) -> tuple[LevelGeometry, Polygon | MultiPolygon | None]:
+    level: LevelSpec,
+    courtyard: RectBox | None,
+    warnings: list[str],
+    default_exterior_material: str = "charcoal",
+) -> tuple[LevelGeometry, Polygon | MultiPolygon | None, Polygon | MultiPolygon | None]:
     derived_rooms: list[DerivedRoom] = []
     enclosed_polys: dict[str, tuple[Polygon, str, set[str]]] = {}
+    covered_outdoor_polys: list[Polygon] = []
 
     for r in level.rooms:
         raw_pts = r.get_polygon()
@@ -214,11 +218,14 @@ def _derive_level(
                 floor_material=r.floor_material or "oak",
                 open_to_below=r.open_to_below,
                 railing_edges=list(r.railing_edges),
+                railing_style=r.railing_style,
                 notes=r.notes,
             )
         )
         if r.enclosed:
             enclosed_polys[r.id] = (poly, r.kind, set(r.open_to))
+        elif r.covered:
+            covered_outdoor_polys.append(poly)
 
     # Overlap check among enclosed rooms
     room_ids = list(enclosed_polys.keys())
@@ -252,7 +259,11 @@ def _derive_level(
             n2 = (dy, -dx)
             probe1 = Point(mx + n1[0] * 0.08, my + n1[1] * 0.08)
             nx, ny = n1 if not shell_geom.contains(probe1) else n2
-            ext_mat = "cedar" if _is_facing_courtyard(mx, my, nx, ny, courtyard) else "charcoal"
+            ext_mat = (
+                "cedar"
+                if _is_facing_courtyard(mx, my, nx, ny, courtyard)
+                else default_exterior_material
+            )
             walls.append(
                 DerivedWall(
                     id=f"{level.id}_ext_{idx}",
@@ -338,6 +349,11 @@ def _derive_level(
 
     _snap_openings(walls, level.openings, warnings, level.id)
 
+    roof_cover_geom = shell_geom
+    if covered_outdoor_polys:
+        parts = ([shell_geom] if shell_geom is not None else []) + covered_outdoor_polys
+        roof_cover_geom = unary_union([p.buffer(0.002, join_style=2) for p in parts]).buffer(-0.002, join_style=2)
+
     return (
         LevelGeometry(
             id=level.id,
@@ -345,11 +361,13 @@ def _derive_level(
             elevation=level.elevation,
             height=level.height,
             slab_thickness=level.slab_thickness,
+            is_loft=level.is_loft,
             rooms=derived_rooms,
             walls=walls,
             furniture=list(level.furniture),
         ),
         shell_geom,
+        roof_cover_geom,
     )
 
 
@@ -382,28 +400,51 @@ def compile_layout(spec: LayoutSpec) -> CompiledLayout:
     warnings: list[str] = []
     compiled_levels: list[LevelGeometry] = []
     shells: dict[str, Polygon | MultiPolygon | None] = {}
+    roof_covers: dict[str, Polygon | MultiPolygon | None] = {}
 
     for lvl in spec.levels:
-        lg, shell = _derive_level(lvl, spec.courtyard_rect, warnings)
+        lg, shell, roof_cover = _derive_level(lvl, spec.courtyard_rect, warnings, spec.exterior_material)
         compiled_levels.append(lg)
         shells[lvl.id] = shell
+        roof_covers[lvl.id] = roof_cover
 
-    # Derive crisp architectural roofs (lower single-story roofs + upper cap with eaves)
+    # Derive crisp architectural roofs across arbitrary N levels (including 3rd-level lofts, covered porches/engawa & deep eaves)
     roofs: list[RoofSlab] = []
-    if len(spec.levels) >= 2:
-        l0, l1 = spec.levels[0], spec.levels[1]
-        s0, s1 = shells.get(l0.id), shells.get(l1.id)
-        if s0 is not None and s1 is not None:
-            lower_roof = s0.difference(s1).buffer(0.05, join_style=2)
-            roofs.extend(_geom_to_roof_slabs(lower_roof, "roof_1f", l0.elevation + l0.height, 0.22))
-        if s1 is not None:
-            upper_roof = s1.buffer(0.28, join_style=2)
-            roofs.extend(_geom_to_roof_slabs(upper_roof, "roof_2f", l1.elevation + l1.height, 0.26))
-    elif len(spec.levels) == 1:
-        l0 = spec.levels[0]
-        s0 = shells.get(l0.id)
-        if s0 is not None:
-            roofs.extend(_geom_to_roof_slabs(s0.buffer(0.28, join_style=2), "roof_1f", l0.elevation + l0.height, 0.26))
+    eave = max(0.05, float(spec.eave_overhang))
+    n_levels = len(spec.levels)
+    for i, lvl in enumerate(spec.levels):
+        s_cur = roof_covers.get(lvl.id)
+        if s_cur is None or s_cur.is_empty:
+            continue
+        above_geoms = [
+            shells[spec.levels[j].id]
+            for j in range(i + 1, n_levels)
+            if shells.get(spec.levels[j].id) is not None and not shells[spec.levels[j].id].is_empty
+        ]
+        if above_geoms:
+            above_union = unary_union(above_geoms)
+            exposed = s_cur.difference(above_union)
+            if not exposed.is_empty and exposed.area > 0.15:
+                overhang_amt = min(eave, 0.35) if i == 0 else eave
+                lower_roof = exposed.buffer(overhang_amt, join_style=2).difference(above_union.buffer(-0.02, join_style=2))
+                roofs.extend(
+                    _geom_to_roof_slabs(
+                        lower_roof,
+                        f"roof_{lvl.id.lower()}",
+                        lvl.elevation + lvl.height,
+                        max(0.28, lvl.slab_thickness + 0.05),
+                    )
+                )
+        else:
+            top_roof = s_cur.buffer(eave, join_style=2)
+            roofs.extend(
+                _geom_to_roof_slabs(
+                    top_roof,
+                    f"roof_{lvl.id.lower()}",
+                    lvl.elevation + lvl.height,
+                    0.26,
+                )
+            )
 
     # Plot bounds check for 1F shell
     plot_poly = Polygon([
@@ -422,6 +463,7 @@ def compile_layout(spec: LayoutSpec) -> CompiledLayout:
     # Compute area & Japanese BCR / FAR metrics
     house_1f = 0.0
     house_2f = 0.0
+    loft_m2 = 0.0
     garage_m2 = 0.0
     deck_m2 = 0.0
     balcony_m2 = 0.0
@@ -429,7 +471,10 @@ def compile_layout(spec: LayoutSpec) -> CompiledLayout:
 
     for idx, lg in enumerate(compiled_levels):
         for r in lg.rooms:
-            if r.kind == "garage":
+            if r.kind == "void":
+                # Double-height voids (吹抜) are enclosed by the outer shell but excluded from floor area
+                continue
+            elif r.kind == "garage":
                 garage_m2 += r.area_m2
             elif r.kind == "deck":
                 deck_m2 += r.area_m2
@@ -438,7 +483,9 @@ def compile_layout(spec: LayoutSpec) -> CompiledLayout:
             elif r.kind == "courtyard":
                 courtyard_m2 += r.area_m2
             elif r.enclosed:
-                if idx == 0:
+                if lg.is_loft:
+                    loft_m2 += r.area_m2
+                elif idx == 0:
                     house_1f += r.area_m2
                 else:
                     house_2f += r.area_m2
@@ -464,6 +511,7 @@ def compile_layout(spec: LayoutSpec) -> CompiledLayout:
         house_1f_m2=round(house_1f, 2),
         house_2f_m2=round(house_2f, 2),
         house_total_m2=round(house_total, 2),
+        loft_m2=round(loft_m2, 2),
         garage_m2=round(garage_m2, 2),
         enclosed_total_m2=round(enclosed_total, 2),
         deck_m2=round(deck_m2, 2),

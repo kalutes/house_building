@@ -58,6 +58,7 @@ export interface DerivedRoom {
   floor_material: string
   open_to_below: boolean
   railing_edges: string[]
+  railing_style?: 'glass' | 'wood_slats'
   notes: string
 }
 
@@ -81,6 +82,7 @@ export interface LevelGeometry {
   elevation: number
   height: number
   slab_thickness: number
+  is_loft?: boolean
   rooms: DerivedRoom[]
   walls: DerivedWall[]
   furniture: FurnitureSpec[]
@@ -109,6 +111,7 @@ export interface LayoutMetrics {
   house_1f_m2: number
   house_2f_m2: number
   house_total_m2: number
+  loft_m2?: number
   garage_m2: number
   enclosed_total_m2: number
   deck_m2: number

@@ -64,7 +64,9 @@ class RoomSpec(BaseModel):
     floor_material: Optional[str] = None
     open_to: list[str] = Field(default_factory=list)
     open_to_below: bool = False
+    covered: bool = False
     railing_edges: list[Literal["north", "south", "east", "west"]] = Field(default_factory=list)
+    railing_style: Literal["glass", "wood_slats"] = "glass"
     notes: str = ""
 
     @model_validator(mode="after")
@@ -132,6 +134,7 @@ class LevelSpec(BaseModel):
     elevation: float = 0.0
     height: float = 2.6
     slab_thickness: float = 0.22
+    is_loft: bool = False
     rooms: list[RoomSpec] = Field(default_factory=list)
     openings: list[OpeningSpec] = Field(default_factory=list)
     furniture: list[FurnitureSpec] = Field(default_factory=list)
@@ -157,6 +160,8 @@ class LayoutSpec(BaseModel):
     title: str
     description: str = ""
     courtyard_rect: Optional[RectBox] = None
+    exterior_material: Literal["charcoal", "plaster", "cedar"] = "charcoal"
+    eave_overhang: float = 0.28
     plot: PlotSpec = Field(default_factory=PlotSpec)
     levels: list[LevelSpec] = Field(default_factory=list)
     cameras: list[CameraBookmark] = Field(default_factory=list)
@@ -205,6 +210,7 @@ class DerivedRoom(BaseModel):
     floor_material: str
     open_to_below: bool
     railing_edges: list[str]
+    railing_style: Literal["glass", "wood_slats"] = "glass"
     notes: str
 
 
@@ -223,6 +229,7 @@ class LevelGeometry(BaseModel):
     elevation: float
     height: float
     slab_thickness: float
+    is_loft: bool = False
     rooms: list[DerivedRoom]
     walls: list[DerivedWall]
     furniture: list[FurnitureSpec]
@@ -232,6 +239,7 @@ class LayoutMetrics(BaseModel):
     house_1f_m2: float
     house_2f_m2: float
     house_total_m2: float
+    loft_m2: float = 0.0
     garage_m2: float
     enclosed_total_m2: float
     deck_m2: float

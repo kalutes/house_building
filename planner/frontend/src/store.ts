@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { CompiledLayout, LayoutSummary, SnapshotMeta } from './types'
 
 export type NavMode = 'walk' | 'orbit'
-export type CutawayMode = 'full' | 'no_roof' | '1F' | '2F'
+export type CutawayMode = 'full' | 'no_roof' | (string & {})
 export type PaneLayout = 'split' | '3d' | '2d'
 
 export interface AiLayoutProgress {

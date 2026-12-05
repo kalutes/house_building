@@ -84,7 +84,7 @@ export const Plan2D: React.FC<Props> = ({ compiled, headless = false, forcedLeve
     const dy = end[1] - oy
     const dist = Math.hypot(dx, dy)
 
-    const eyeY = level.elevation + 1.58
+    const eyeY = level.elevation + Math.min(1.58, Math.max(0.95, level.height - 0.35))
     let tx: number
     let tz: number
     if (dist > 0.35) {
@@ -188,13 +188,7 @@ export const Plan2D: React.FC<Props> = ({ compiled, headless = false, forcedLeve
           {/* Road hint */}
           {plot.road_side === 'north' && (
             <g>
-              <rect
-                x={plot.x_min}
-                y={plot.y_min - 1.3}
-                width={plot.width}
-                height={1.3}
-                fill="#d8d7d0"
-              />
+              <rect x={plot.x_min} y={plot.y_min - 1.3} width={plot.width} height={1.3} fill="#d8d7d0" />
               <text
                 x={plot.x_min + plot.width / 2}
                 y={plot.y_min - 0.55}
@@ -202,6 +196,53 @@ export const Plan2D: React.FC<Props> = ({ compiled, headless = false, forcedLeve
                 fontSize={0.34}
                 fill="#5e6460"
                 fontWeight={600}
+              >
+                ROAD / APPROACH
+              </text>
+            </g>
+          )}
+          {plot.road_side === 'south' && (
+            <g>
+              <rect x={plot.x_min} y={plot.y_min + plot.depth} width={plot.width} height={1.3} fill="#d8d7d0" />
+              <text
+                x={plot.x_min + plot.width / 2}
+                y={plot.y_min + plot.depth + 0.78}
+                textAnchor="middle"
+                fontSize={0.34}
+                fill="#5e6460"
+                fontWeight={600}
+              >
+                ROAD / APPROACH
+              </text>
+            </g>
+          )}
+          {plot.road_side === 'west' && (
+            <g>
+              <rect x={plot.x_min - 1.3} y={plot.y_min} width={1.3} height={plot.depth} fill="#d8d7d0" />
+              <text
+                x={plot.x_min - 0.65}
+                y={plot.y_min + plot.depth / 2}
+                textAnchor="middle"
+                fontSize={0.34}
+                fill="#5e6460"
+                fontWeight={600}
+                transform={`rotate(-90 ${plot.x_min - 0.65} ${plot.y_min + plot.depth / 2})`}
+              >
+                ROAD / APPROACH
+              </text>
+            </g>
+          )}
+          {plot.road_side === 'east' && (
+            <g>
+              <rect x={plot.x_min + plot.width} y={plot.y_min} width={1.3} height={plot.depth} fill="#d8d7d0" />
+              <text
+                x={plot.x_min + plot.width + 0.65}
+                y={plot.y_min + plot.depth / 2}
+                textAnchor="middle"
+                fontSize={0.34}
+                fill="#5e6460"
+                fontWeight={600}
+                transform={`rotate(90 ${plot.x_min + plot.width + 0.65} ${plot.y_min + plot.depth / 2})`}
               >
                 ROAD / APPROACH
               </text>
@@ -258,10 +299,32 @@ export const Plan2D: React.FC<Props> = ({ compiled, headless = false, forcedLeve
               >
                 <polygon
                   points={r.polygon.map((p) => p.join(',')).join(' ')}
-                  fill={ROOM_FILL[r.kind] || '#efe8dc'}
+                  fill={r.floor_material === 'tatami' ? '#dfe0c3' : ROOM_FILL[r.kind] || '#efe8dc'}
                   stroke={isSel ? '#b86c36' : 'none'}
                   strokeWidth={isSel ? 0.09 : 0}
                 />
+                {r.kind === 'void' && (
+                  <g stroke="#9a988e" strokeWidth={0.04} strokeDasharray="0.14 0.08">
+                    <line x1={r.bounds[0]} y1={r.bounds[1]} x2={r.bounds[2]} y2={r.bounds[3]} />
+                    <line x1={r.bounds[2]} y1={r.bounds[1]} x2={r.bounds[0]} y2={r.bounds[3]} />
+                  </g>
+                )}
+                {r.floor_material === 'tatami' && (
+                  <g stroke="#a7aa84" strokeWidth={0.025}>
+                    <line
+                      x1={(r.bounds[0] + r.bounds[2]) / 2}
+                      y1={r.bounds[1]}
+                      x2={(r.bounds[0] + r.bounds[2]) / 2}
+                      y2={r.bounds[3]}
+                    />
+                    <line
+                      x1={r.bounds[0]}
+                      y1={(r.bounds[1] + r.bounds[3]) / 2}
+                      x2={r.bounds[2]}
+                      y2={(r.bounds[1] + r.bounds[3]) / 2}
+                    />
+                  </g>
+                )}
                 {r.kind === 'deck' &&
                   Array.from({ length: Math.floor((r.bounds[3] - r.bounds[1]) / 0.25) }).map((_, i) => (
                     <line
@@ -300,6 +363,15 @@ export const Plan2D: React.FC<Props> = ({ compiled, headless = false, forcedLeve
                     fill={fill}
                     fillOpacity={0.68}
                     stroke="#5f7c50"
+                    strokeWidth={0.03}
+                  />
+                ) : f.preset === 'round_dining_table' ? (
+                  <circle
+                    cx={0}
+                    cy={0}
+                    r={Math.min(f.w, f.d) / 2}
+                    fill={fill}
+                    stroke="#6b6e68"
                     strokeWidth={0.03}
                   />
                 ) : (

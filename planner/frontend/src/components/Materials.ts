@@ -36,9 +36,13 @@ function mulberry32(seed: number) {
 
 export interface MaterialPalette {
   oak: THREE.MeshStandardMaterial
+  cherry: THREE.MeshStandardMaterial
+  hinoki: THREE.MeshStandardMaterial
+  tatami: THREE.MeshStandardMaterial
   cedar: THREE.MeshStandardMaterial
   cedarDeck: THREE.MeshStandardMaterial
   charcoal: THREE.MeshStandardMaterial
+  exteriorPlaster: THREE.MeshStandardMaterial
   plaster: THREE.MeshStandardMaterial
   tile: THREE.MeshStandardMaterial
   stone: THREE.MeshStandardMaterial
@@ -223,11 +227,118 @@ export function getMaterialPalette(): MaterialPalette {
     0.35
   )
 
+  // 8. Black Cherry Wide-Plank Flooring (1F warm reddish-amber timber)
+  const cherryTex = makeCanvasTexture(
+    512,
+    512,
+    (ctx, w, h) => {
+      const rand = mulberry32(606)
+      ctx.fillStyle = '#a86e4b'
+      ctx.fillRect(0, 0, w, h)
+      const planks = 8
+      const ph = h / planks
+      const tones = ['#ae734f', '#a16745', '#b87d58', '#985e3d', '#ab704c']
+      for (let i = 0; i < planks; i++) {
+        ctx.fillStyle = tones[Math.floor(rand() * tones.length)]
+        ctx.fillRect(0, i * ph, w, ph)
+        for (let g = 0; g < 18; g++) {
+          ctx.strokeStyle = rand() > 0.5 ? 'rgba(72, 32, 16, 0.12)' : 'rgba(245, 200, 165, 0.09)'
+          ctx.lineWidth = 1.2
+          ctx.beginPath()
+          const gy = i * ph + rand() * ph
+          ctx.moveTo(0, gy)
+          ctx.bezierCurveTo(w * 0.33, gy + (rand() - 0.5) * 4, w * 0.66, gy + (rand() - 0.5) * 4, w, gy)
+          ctx.stroke()
+        }
+        ctx.fillStyle = 'rgba(62, 34, 18, 0.28)'
+        ctx.fillRect(0, i * ph, w, 1.5)
+        const bx = ((i * 197 + 70) % (w - 80)) + 40
+        ctx.fillRect(bx, i * ph, 1.5, ph)
+      }
+    },
+    0.55,
+    0.55
+  )
+
+  // 9. Japanese Hinoki Cypress Flooring (2F & Loft pale creamy natural wood)
+  const hinokiTex = makeCanvasTexture(
+    512,
+    512,
+    (ctx, w, h) => {
+      const rand = mulberry32(707)
+      ctx.fillStyle = '#dfc39b'
+      ctx.fillRect(0, 0, w, h)
+      const planks = 9
+      const ph = h / planks
+      const tones = ['#e4caa4', '#d9bc92', '#e8d0ac', '#d4b68c', '#e0c59d']
+      for (let i = 0; i < planks; i++) {
+        ctx.fillStyle = tones[Math.floor(rand() * tones.length)]
+        ctx.fillRect(0, i * ph, w, ph)
+        for (let g = 0; g < 14; g++) {
+          ctx.strokeStyle = rand() > 0.5 ? 'rgba(155, 118, 72, 0.08)' : 'rgba(255, 248, 232, 0.12)'
+          ctx.lineWidth = 1
+          ctx.beginPath()
+          const gy = i * ph + rand() * ph
+          ctx.moveTo(0, gy)
+          ctx.lineTo(w, gy + (rand() - 0.5) * 2)
+          ctx.stroke()
+        }
+        ctx.fillStyle = 'rgba(135, 102, 64, 0.22)'
+        ctx.fillRect(0, i * ph, w, 1.2)
+      }
+    },
+    0.55,
+    0.55
+  )
+
+  // 10. Woven Japanese Igusa Tatami Mats (畳)
+  const tatamiTex = makeCanvasTexture(
+    512,
+    512,
+    (ctx, w, h) => {
+      const rand = mulberry32(808)
+      ctx.fillStyle = '#c8c499'
+      ctx.fillRect(0, 0, w, h)
+      // Fine woven rush ribs
+      for (let y = 0; y < h; y += 3) {
+        ctx.fillStyle = rand() > 0.5 ? 'rgba(145, 148, 104, 0.22)' : 'rgba(225, 222, 185, 0.2)'
+        ctx.fillRect(0, y, w, 1.5)
+      }
+      // Subtle mat panel border (rimless / soft modern Ryukyu-style heri)
+      ctx.strokeStyle = 'rgba(110, 112, 82, 0.45)'
+      ctx.lineWidth = 5
+      ctx.strokeRect(2, 2, w - 4, h - 4)
+    },
+    1.1,
+    1.1
+  )
+
+  // 11. Hand-troweled Matte Jolypate Exterior Plaster (ジョリパット仕上げ)
+  const extPlasterTex = makeCanvasTexture(
+    256,
+    256,
+    (ctx, w, h) => {
+      const rand = mulberry32(909)
+      ctx.fillStyle = '#cfc9be'
+      ctx.fillRect(0, 0, w, h)
+      for (let i = 0; i < 1400; i++) {
+        ctx.fillStyle = rand() > 0.5 ? 'rgba(120,114,104,0.1)' : 'rgba(248,244,236,0.14)'
+        ctx.fillRect(rand() * w, rand() * h, 3, 2)
+      }
+    },
+    0.85,
+    0.85
+  )
+
   cached = {
     oak: new THREE.MeshStandardMaterial({ map: oakTex, roughness: 0.62, metalness: 0.02 }),
+    cherry: new THREE.MeshStandardMaterial({ map: cherryTex, roughness: 0.58, metalness: 0.02 }),
+    hinoki: new THREE.MeshStandardMaterial({ map: hinokiTex, roughness: 0.66, metalness: 0.01 }),
+    tatami: new THREE.MeshStandardMaterial({ map: tatamiTex, roughness: 0.9, metalness: 0.0 }),
     cedar: new THREE.MeshStandardMaterial({ map: cedarTex, roughness: 0.78, metalness: 0.02 }),
     cedarDeck: new THREE.MeshStandardMaterial({ map: deckTex, roughness: 0.82, metalness: 0.0 }),
     charcoal: new THREE.MeshStandardMaterial({ map: charcoalTex, roughness: 0.68, metalness: 0.12 }),
+    exteriorPlaster: new THREE.MeshStandardMaterial({ map: extPlasterTex, roughness: 0.88, metalness: 0.0 }),
     plaster: new THREE.MeshStandardMaterial({ map: plasterTex, roughness: 0.9, metalness: 0.0 }),
     tile: new THREE.MeshStandardMaterial({ map: tileTex, roughness: 0.55, metalness: 0.04 }),
     stone: new THREE.MeshStandardMaterial({ color: '#c4beb3', roughness: 0.82, metalness: 0.02 }),

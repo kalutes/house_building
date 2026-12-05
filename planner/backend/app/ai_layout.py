@@ -28,11 +28,15 @@ COORDINATE & SCHEMA RULES (ALL UNITS IN METERS):
   - To omit an interior partition wall between two adjacent rooms (open-plan connection), add the neighbor's room id to `open_to: [neighbor_id]`.
   - Outdoor spaces (`kind: deck`, `balcony`, `courtyard`) are NOT enclosed; walls are only generated around enclosed rooms (`living`, `kitchen`, `bed`, `work`, `wet`, `circulation`, `storage`, `garage`).
 - Room kinds: living | kitchen | bed | work | wet | circulation | storage | garage | deck | balcony | courtyard | void.
+- Floor materials: oak | cherry | hinoki | tatami | tile | stone | concrete | cedar_deck | grass | none.
+- Optional top-level style fields: `exterior_material: charcoal | plaster | cedar`, `eave_overhang: 0.28..0.90`.
+- Optional level field: `is_loft: true` for low-ceiling attic storage lofts (excluded from house floor area & FAR).
+- Optional room fields: `open_to_below: true` (for stairs & double-height `void` 吹抜), `covered: true` (for covered porches/engawa under lower eaves), `railing_edges: [north, south, east, west]`, `railing_style: glass | wood_slats`.
 - Each room defines EITHER `rect: [x, y, width, depth]` OR `polygon: [[x1, y1], [x2, y2], ...]`.
 - `openings` MUST lie directly on a derived wall segment (exact collinear x1,y1 -> x2,y2 along a room edge!).
   - Opening kinds: door | sliding_door | sliding_glass | window | garage_door | opening.
   - Doors/sliders have `sill: 0.0`, `height: 2.1..2.3`. Windows typically have `sill: 0.75..1.15`, `height: 0.85..1.55`.
-- `furniture` items use `preset`: sofa | coffee_table | tv_console | dining_table | desk | bed_single | bed_queen | bed_king | wardrobe | kitchen_counter | island | cooktop | sink | dishwasher | fridge | toilet | shower | bathtub | vanity | washer | stairs | car | deck_table | tree | shrub | bookshelf.
+- `furniture` items use `preset`: sofa | coffee_table | tv_console | dining_table | round_dining_table | desk | window_bench | bed_single | bed_queen | bed_king | wardrobe | kitchen_counter | island | cooktop | sink | dishwasher | fridge | toilet | shower | bathtub | vanity | washer | stairs | car | deck_table | tree | shrub | bookshelf | attic_hatch | ac_unit.
   - `x, y` is the CENTER of the furniture piece in meters; keep furniture cleanly inside its room bounds!
 - Keep `courtyard_rect` updated if the courtyard changes so courtyard-facing walls automatically get vertical cedar siding.
 - Keep `plot` (`x_min, y_min, width, depth, driveway, entry_walk`) containing the entire 1F footprint with comfortable setbacks.
