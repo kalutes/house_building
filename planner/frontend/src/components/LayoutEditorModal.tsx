@@ -34,6 +34,8 @@ export const LayoutEditorModal: React.FC = () => {
   const setSnapshots = useStore((s) => s.setSnapshots)
   const requestCamera = useStore((s) => s.requestCamera)
   const showToast = useStore((s) => s.showToast)
+  const aiLayoutProgress = useStore((s) => s.aiLayoutProgress)
+  const setAiLayoutProgress = useStore((s) => s.setAiLayoutProgress)
 
   const [aiStatus, setAiStatus] = useState<AiRenderStatus | null>(null)
   const [loadingModels, setLoadingModels] = useState(false)
@@ -95,6 +97,12 @@ export const LayoutEditorModal: React.FC = () => {
     setGenerating(true)
     setError(null)
     setLastResult(null)
+    setAiLayoutProgress({
+      pass: 1,
+      total_passes: maxRetries + 1,
+      phase: 'thinking',
+      message: 'Connecting to Gemini stream…',
+    })
     try {
       const res = await requestAiLayoutEdit(baseId, {
         instruction: instruction.trim(),
@@ -121,6 +129,7 @@ export const LayoutEditorModal: React.FC = () => {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
       setGenerating(false)
+      setAiLayoutProgress(null)
     }
   }
 
@@ -308,6 +317,20 @@ export const LayoutEditorModal: React.FC = () => {
                 </button>
               </div>
             </div>
+
+            {generating && aiLayoutProgress && (
+              <div className="flex items-center gap-2.5 p-3 rounded-xl bg-[#1f2622] border border-[#3a4a40] text-xs text-[#d6e4da]">
+                <Loader2 className="w-4 h-4 shrink-0 animate-spin text-[#d8a46f]" />
+                <div className="min-w-0">
+                  <div className="font-semibold text-[#f1dec4]">
+                    Pass {aiLayoutProgress.pass} / {aiLayoutProgress.total_passes}
+                  </div>
+                  <div className="text-[11px] text-[#b9c6bd] truncate">
+                    {aiLayoutProgress.message}
+                  </div>
+                </div>
+              </div>
+            )}
 
             {error && (
               <div className="flex items-start gap-2 p-3 rounded-xl bg-red-950/60 border border-red-800/60 text-xs text-red-200">

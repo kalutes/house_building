@@ -129,6 +129,7 @@ async def api_ai_edit_layout(layout_id: str, payload: AiLayoutEditRequest):
             new_title=payload.new_title,
             model=payload.model,
             max_repair_attempts=payload.max_retries,
+            broadcast=hub.broadcast,
         )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))

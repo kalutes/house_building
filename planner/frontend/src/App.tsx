@@ -186,6 +186,13 @@ export const App: React.FC = () => {
           } else if (msg.type === 'snapshot_updated') {
             const snaps = await fetchSnapshots(curId)
             setSnapshots(snaps)
+          } else if (msg.type === 'ai_layout_progress') {
+            useStore.getState().setAiLayoutProgress({
+              pass: msg.pass,
+              total_passes: msg.total_passes,
+              phase: msg.phase,
+              message: msg.message,
+            })
           }
         } catch {
           // ignore malformed messages

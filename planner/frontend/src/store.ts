@@ -47,6 +47,7 @@ interface AppState {
   captureTriggerSeq: number
   capturePendingLabel: string | null
   toast: string | null
+  aiLayoutProgress: { pass: number; total_passes: number; phase: string; message: string } | null
 
   // Virtual mobile D-pad movement vector (-1..1 for forward/strafe)
   virtualMove: { fwd: number; strafe: number }
@@ -77,6 +78,9 @@ interface AppState {
   setLayoutModalOpen: (v: boolean) => void
   triggerCapture: (label?: string) => void
   showToast: (msg: string | null) => void
+  setAiLayoutProgress: (
+    p: { pass: number; total_passes: number; phase: string; message: string } | null
+  ) => void
 }
 
 export function poseFromPosTarget(
@@ -118,6 +122,7 @@ export const useStore = create<AppState>((set) => ({
   captureTriggerSeq: 0,
   capturePendingLabel: null,
   toast: null,
+  aiLayoutProgress: null,
 
   setLayouts: (layouts) => set({ layouts }),
   setActiveLayoutId: (activeLayoutId) => set({ activeLayoutId }),
@@ -147,4 +152,5 @@ export const useStore = create<AppState>((set) => ({
       capturePendingLabel: label ?? null,
     })),
   showToast: (toast) => set({ toast }),
+  setAiLayoutProgress: (aiLayoutProgress) => set({ aiLayoutProgress }),
 }))
