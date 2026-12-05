@@ -68,7 +68,7 @@ export interface AiLayoutEditResponse {
 
 export async function requestAiLayoutEdit(
   sourceLayoutId: string,
-  payload: { instruction: string; new_title?: string; model?: string }
+  payload: { instruction: string; new_title?: string; model?: string; max_retries?: number }
 ): Promise<AiLayoutEditResponse> {
   const res = await fetch(`/api/layouts/${encodeURIComponent(sourceLayoutId)}/ai-edit`, {
     method: 'POST',

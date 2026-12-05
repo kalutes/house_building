@@ -92,18 +92,39 @@ def _call_gemini_text_sync(model: str, messages: list[dict[str, Any]]) -> str:
         types.Content(role=m["role"], parts=[types.Part.from_text(text=m["text"])])
         for m in messages
     ]
-    response = client.models.generate_content(
-        model=model,
-        contents=contents,
-        config=types.GenerateContentConfig(
-            system_instruction=(
-                "You are an expert Japanese residential architect editing declarative house-layout YAML files. "
-                "Always output a brief 1–2 sentence summary of what you changed, followed by the COMPLETE, valid updated YAML "
-                "inside a single ```yaml ... ``` code block. Do not omit untouched rooms, openings, furniture, or cameras unless asked."
-            ),
-            temperature=0.25,
-        ),
+    sys_instruction = (
+        "You are an expert Japanese residential architect editing declarative house-layout YAML files. "
+        "Always output a brief 1–2 sentence summary of what you changed, followed by the COMPLETE, valid updated YAML "
+        "inside a single ```yaml ... ``` code block. Do not omit untouched rooms, openings, furniture, or cameras unless asked."
     )
+
+    try:
+        response = client.models.generate_content(
+            model=model,
+            contents=contents,
+            config=types.GenerateContentConfig(
+                system_instruction=sys_instruction,
+                temperature=0.25,
+                thinking_config=types.ThinkingConfig(
+                    thinking_level=types.ThinkingLevel.HIGH,
+                ),
+            ),
+        )
+    except Exception as exc:
+        # Older models (e.g., Gemini 2.5) may expect thinking_budget instead of thinking_level
+        if "thinking_level" in str(exc).lower() or "thinkinglevel" in str(exc).lower():
+            response = client.models.generate_content(
+                model=model,
+                contents=contents,
+                config=types.GenerateContentConfig(
+                    system_instruction=sys_instruction,
+                    temperature=0.25,
+                    thinking_config=types.ThinkingConfig(thinking_budget=8192),
+                ),
+            )
+        else:
+            raise
+
     txt = getattr(response, "text", None)
     if not txt:
         raise RuntimeError("Gemini returned an empty response.")

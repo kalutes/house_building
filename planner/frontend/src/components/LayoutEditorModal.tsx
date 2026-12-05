@@ -40,6 +40,10 @@ export const LayoutEditorModal: React.FC = () => {
   const [model, setModel] = useState<string>(
     () => localStorage.getItem('house_studio_gemini_text_model') || ''
   )
+  const [maxRetries, setMaxRetries] = useState<number>(() => {
+    const saved = Number(localStorage.getItem('house_studio_ai_retries'))
+    return Number.isInteger(saved) && saved >= 0 && saved <= 5 ? saved : 2
+  })
   const [baseId, setBaseId] = useState<string>(activeLayoutId)
   const [newTitle, setNewTitle] = useState('')
   const [instruction, setInstruction] = useState('')
@@ -96,6 +100,7 @@ export const LayoutEditorModal: React.FC = () => {
         instruction: instruction.trim(),
         new_title: newTitle.trim(),
         model,
+        max_retries: maxRetries,
       })
       const list = await fetchLayouts()
       setLayouts(list)
@@ -219,58 +224,89 @@ export const LayoutEditorModal: React.FC = () => {
               />
             </div>
 
-            {/* Dynamic Text Model Picker + Submit */}
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2 pt-1">
-              <div className="flex items-center gap-1.5 flex-1">
-                <select
-                  value={model}
-                  onChange={(e) => {
-                    setModel(e.target.value)
-                    localStorage.setItem('house_studio_gemini_text_model', e.target.value)
-                  }}
-                  disabled={generating || loadingModels || !aiStatus?.text_models.length}
-                  className="flex-1 px-2.5 py-2 rounded-lg bg-[#161817] border border-[#363c38] text-xs text-[#e5dfd5] focus:outline-none focus:border-[#c89662]"
-                >
-                  {loadingModels ? (
-                    <option value="">Loading Gemini models…</option>
-                  ) : aiStatus?.text_models.length ? (
-                    aiStatus.text_models.map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.label}
+            {/* Dynamic Text Model Picker + Retries + Submit */}
+            <div className="space-y-2.5 pt-1">
+              <div className="flex flex-col sm:flex-row gap-2">
+                <div className="flex items-center gap-1.5 flex-1">
+                  <select
+                    value={model}
+                    onChange={(e) => {
+                      setModel(e.target.value)
+                      localStorage.setItem('house_studio_gemini_text_model', e.target.value)
+                    }}
+                    disabled={generating || loadingModels || !aiStatus?.text_models.length}
+                    className="flex-1 px-2.5 py-2 rounded-lg bg-[#161817] border border-[#363c38] text-xs text-[#e5dfd5] focus:outline-none focus:border-[#c89662]"
+                  >
+                    {loadingModels ? (
+                      <option value="">Loading Gemini models…</option>
+                    ) : aiStatus?.text_models.length ? (
+                      aiStatus.text_models.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.label}
+                        </option>
+                      ))
+                    ) : (
+                      <option value="">No text models available</option>
+                    )}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => loadModels(true)}
+                    disabled={loadingModels || generating}
+                    className="p-2 rounded-lg bg-[#161817] hover:bg-[#2a2f2c] border border-[#363c38] text-[#aeb7b0] hover:text-white cursor-pointer"
+                    title="Refresh Gemini models from API"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${loadingModels ? 'animate-spin' : ''}`} />
+                  </button>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <label className="text-[11px] text-[#a5aea7] whitespace-nowrap">
+                    Self-repair retries
+                  </label>
+                  <select
+                    value={maxRetries}
+                    onChange={(e) => {
+                      const val = Number(e.target.value)
+                      setMaxRetries(val)
+                      localStorage.setItem('house_studio_ai_retries', String(val))
+                    }}
+                    disabled={generating}
+                    className="px-2.5 py-2 rounded-lg bg-[#161817] border border-[#363c38] text-xs text-[#e5dfd5] font-mono focus:outline-none focus:border-[#c89662]"
+                    title="Maximum automatic geometry/validation self-repair round trips"
+                  >
+                    {[0, 1, 2, 3, 4, 5].map((n) => (
+                      <option key={n} value={n}>
+                        {n}
                       </option>
-                    ))
-                  ) : (
-                    <option value="">No text models available</option>
-                  )}
-                </select>
-                <button
-                  type="button"
-                  onClick={() => loadModels(true)}
-                  disabled={loadingModels || generating}
-                  className="p-2 rounded-lg bg-[#161817] hover:bg-[#2a2f2c] border border-[#363c38] text-[#aeb7b0] hover:text-white cursor-pointer"
-                  title="Refresh Gemini models from API"
-                >
-                  <RefreshCw className={`w-3.5 h-3.5 ${loadingModels ? 'animate-spin' : ''}`} />
-                </button>
+                    ))}
+                  </select>
+                </div>
               </div>
 
-              <button
-                onClick={handleGenerate}
-                disabled={generating || !instruction.trim() || !aiStatus?.configured || !model}
-                className="flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#c89662] hover:bg-[#d6a674] disabled:opacity-45 disabled:cursor-not-allowed text-[#171918] text-xs font-semibold cursor-pointer transition shrink-0"
-              >
-                {generating ? (
-                  <>
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                    Generating &amp; validating…
-                  </>
-                ) : (
-                  <>
-                    <Sparkles className="w-3.5 h-3.5" />
-                    Generate New Variant
-                  </>
-                )}
-              </button>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-[#8d968f]">
+                  Thinking level: <b className="text-[#c7d1c9]">HIGH</b> · Max{' '}
+                  {maxRetries + 1} pass{maxRetries > 0 ? 'es' : ''}
+                </span>
+                <button
+                  onClick={handleGenerate}
+                  disabled={generating || !instruction.trim() || !aiStatus?.configured || !model}
+                  className="flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-[#c89662] hover:bg-[#d6a674] disabled:opacity-45 disabled:cursor-not-allowed text-[#171918] text-xs font-semibold cursor-pointer transition shrink-0"
+                >
+                  {generating ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      Generating &amp; validating…
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-3.5 h-3.5" />
+                      Generate New Variant
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
 
             {error && (

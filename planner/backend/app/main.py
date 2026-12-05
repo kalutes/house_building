@@ -15,7 +15,7 @@ load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from .ai_layout import generate_layout_variant_with_gemini
 from .ai_render import ai_render_status, render_snapshot_with_gemini
@@ -116,6 +116,7 @@ class AiLayoutEditRequest(BaseModel):
     instruction: str
     new_title: str = ""
     model: Optional[str] = None
+    max_retries: int = Field(default=2, ge=0, le=5)
 
 
 @app.post("/api/layouts/{layout_id}/ai-edit")
@@ -127,6 +128,7 @@ async def api_ai_edit_layout(layout_id: str, payload: AiLayoutEditRequest):
             instruction=payload.instruction,
             new_title=payload.new_title,
             model=payload.model,
+            max_repair_attempts=payload.max_retries,
         )
     except FileNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
