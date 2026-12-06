@@ -23,6 +23,7 @@ export const Controls3D: React.FC<Props> = ({ isHeadlessRender = false }) => {
   const setCameraPose = useStore((s) => s.setCameraPose)
   const setPointerLocked = useStore((s) => s.setPointerLocked)
   const pointerLockToggleSeq = useStore((s) => s.pointerLockToggleSeq)
+  const userFov = useStore((s) => s.fov)
   const captureTriggerSeq = useStore((s) => s.captureTriggerSeq)
   const capturePendingLabel = useStore((s) => s.capturePendingLabel)
   const setSnapshots = useStore((s) => s.setSnapshots)
@@ -46,15 +47,25 @@ export const Controls3D: React.FC<Props> = ({ isHeadlessRender = false }) => {
   const handledLockSeq = useRef(0)
   const headlessFrames = useRef(0)
 
+  // Sync live user-adjustable FOV to Three.js camera immediately
+  useEffect(() => {
+    if (isHeadlessRender) return
+    if (camera instanceof THREE.PerspectiveCamera && Math.abs(camera.fov - userFov) > 0.01) {
+      camera.fov = userFov
+      camera.updateProjectionMatrix()
+    }
+  }, [userFov, camera, isHeadlessRender])
+
   // Initialize camera once when layout first loads
   useEffect(() => {
     if (!compiled || cameraRequest) return
     const firstCam = compiled.spec.cameras[0]
     if (firstCam) {
-      const pose = poseFromPosTarget(firstCam.pos, firstCam.target, firstCam.fov)
+      const activeFov = isHeadlessRender ? firstCam.fov : userFov
+      const pose = poseFromPosTarget(firstCam.pos, firstCam.target, activeFov)
       camera.position.set(...firstCam.pos)
       if (camera instanceof THREE.PerspectiveCamera) {
-        camera.fov = firstCam.fov
+        camera.fov = activeFov
         camera.updateProjectionMatrix()
       }
       flyState.current.yaw = pose.yaw
@@ -70,10 +81,11 @@ export const Controls3D: React.FC<Props> = ({ isHeadlessRender = false }) => {
     if (!cameraRequest || cameraRequest.seq === handledSeq.current) return
     handledSeq.current = cameraRequest.seq
     const { pos, target, fov, instant } = cameraRequest
-    const pose = poseFromPosTarget(pos, target, fov ?? 65)
+    const activeFov = isHeadlessRender ? (fov ?? 65) : userFov
+    const pose = poseFromPosTarget(pos, target, activeFov)
 
-    if (camera instanceof THREE.PerspectiveCamera && fov) {
-      camera.fov = fov
+    if (camera instanceof THREE.PerspectiveCamera) {
+      camera.fov = activeFov
       camera.updateProjectionMatrix()
     }
 

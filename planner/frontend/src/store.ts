@@ -48,6 +48,7 @@ interface AppState {
   hoveredRoomId: string | null
   pointerLocked: boolean
   pointerLockToggleSeq: number
+  fov: number
 
   // Live camera telemetry & teleport requests
   cameraPose: CameraPose
@@ -88,6 +89,7 @@ interface AppState {
   setHoveredRoomId: (id: string | null) => void
   setPointerLocked: (v: boolean) => void
   togglePointerLock: () => void
+  setFov: (fov: number) => void
   setCameraPose: (pose: CameraPose) => void
   requestCamera: (req: {
     mode?: string
@@ -134,6 +136,11 @@ export const useStore = create<AppState>((set) => ({
   hoveredRoomId: null,
   pointerLocked: false,
   pointerLockToggleSeq: 0,
+  fov: (() => {
+    if (typeof window === 'undefined') return 82
+    const saved = Number(localStorage.getItem('house_studio_fov'))
+    return Number.isFinite(saved) && saved >= 50 && saved <= 115 ? saved : 82
+  })(),
   virtualMove: { fwd: 0, strafe: 0, vert: 0 },
   virtualLook: { yaw: 0, pitch: 0 },
 
@@ -161,6 +168,13 @@ export const useStore = create<AppState>((set) => ({
   setHoveredRoomId: (hoveredRoomId) => set({ hoveredRoomId }),
   setPointerLocked: (pointerLocked) => set({ pointerLocked }),
   togglePointerLock: () => set((s) => ({ pointerLockToggleSeq: s.pointerLockToggleSeq + 1 })),
+  setFov: (fov) => {
+    const clamped = Math.max(50, Math.min(115, Math.round(fov)))
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('house_studio_fov', String(clamped))
+    }
+    set({ fov: clamped })
+  },
   setVirtualMove: (partial) =>
     set((s) => ({ virtualMove: { ...s.virtualMove, ...partial } })),
   setVirtualLook: (virtualLook) => set({ virtualLook }),

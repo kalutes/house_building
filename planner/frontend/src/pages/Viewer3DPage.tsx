@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Camera,
   Crosshair,
+  Eye,
   Gamepad2,
   Layers,
   Sparkles,
@@ -35,12 +36,15 @@ export const Viewer3DPage: React.FC = () => {
   const setCutaway = useStore((s) => s.setCutaway)
   const pointerLocked = useStore((s) => s.pointerLocked)
   const togglePointerLock = useStore((s) => s.togglePointerLock)
+  const fov = useStore((s) => s.fov)
+  const setFov = useStore((s) => s.setFov)
   const requestCamera = useStore((s) => s.requestCamera)
   const triggerCapture = useStore((s) => s.triggerCapture)
   const toast = useStore((s) => s.toast)
 
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [mobileFovOpen, setMobileFovOpen] = useState(false)
   const isTouchDevice = useMemo(
     () =>
       typeof window !== 'undefined' &&
@@ -173,6 +177,39 @@ export const Viewer3DPage: React.FC = () => {
             <span>{cutaway === 'full' ? 'Full' : cutaway === 'no_roof' ? 'No Roof' : cutaway}</span>
           </button>
 
+          {/* Desktop inline FOV slider */}
+          <div
+            className="hidden lg:flex items-center gap-1.5 px-2 py-1 rounded-lg bg-[#232725] border border-[#343a36] text-[11px]"
+            title="Adjust 3D camera Field of View (50°–110°)"
+          >
+            <Eye className="w-3.5 h-3.5 text-[#d8a46f] shrink-0" />
+            <input
+              type="range"
+              min={50}
+              max={110}
+              step={2}
+              value={fov}
+              onChange={(e) => setFov(Number(e.target.value))}
+              className="w-20 accent-[#c89662] cursor-pointer"
+              aria-label="Field of View"
+            />
+            <span className="font-mono text-[#e8dfd3] w-8 text-right">{fov}°</span>
+          </div>
+
+          {/* Compact mobile/tablet FOV popover trigger */}
+          <button
+            onClick={() => setMobileFovOpen((v) => !v)}
+            className={`lg:hidden flex items-center gap-1 px-2 py-1.5 rounded-lg border text-xs font-mono cursor-pointer transition ${
+              mobileFovOpen
+                ? 'bg-[#c89662]/20 text-[#f1cfa4] border-[#c89662]/50'
+                : 'bg-[#252927] text-[#e2dbd0] border-[#38403c]'
+            }`}
+            title="Adjust camera Field of View"
+          >
+            <Eye className="w-3.5 h-3.5 text-[#d8a46f]" />
+            <span>{fov}°</span>
+          </button>
+
           {/* Toggle Dual Analog Sticks (auto-on for touchscreens, toggleable anywhere) */}
           <button
             onClick={() => setShowSticks((v) => !v)}
@@ -229,11 +266,35 @@ export const Viewer3DPage: React.FC = () => {
 
       {/* Fullscreen 3D Canvas */}
       <div className="flex-1 relative touch-none overflow-hidden">
+        {/* Compact floating FOV slider for mobile/tablet */}
+        {mobileFovOpen && (
+          <div className="lg:hidden absolute top-2.5 right-[max(0.75rem,env(safe-area-inset-right))] z-30 flex items-center gap-2.5 px-3 py-2 rounded-xl bg-[#1a1e1c]/92 border border-[#3b443f] backdrop-blur-md shadow-xl text-xs">
+            <span className="text-[#b5bfb8] text-[11px]">FOV</span>
+            <input
+              type="range"
+              min={50}
+              max={110}
+              step={2}
+              value={fov}
+              onChange={(e) => setFov(Number(e.target.value))}
+              className="w-32 accent-[#c89662]"
+              aria-label="Field of View"
+            />
+            <span className="font-mono text-[#f1d4aa] w-9 text-right">{fov}°</span>
+            <button
+              onClick={() => setFov(82)}
+              className="text-[10px] px-1.5 py-0.5 rounded bg-[#2a312d] text-[#cfd7d1]"
+            >
+              Reset
+            </button>
+          </div>
+        )}
+
         <Canvas
           shadows
           dpr={[1, 2]}
           gl={{ preserveDrawingBuffer: true, antialias: true }}
-          camera={{ position: [3.2, 1.58, 8.8], fov: 65, near: 0.08, far: 180 }}
+          camera={{ position: [3.2, 1.58, 8.8], fov, near: 0.08, far: 180 }}
         >
           <Scene3D compiled={compiled} cutaway={cutaway} selectedRoomId={null} />
           <Controls3D />
