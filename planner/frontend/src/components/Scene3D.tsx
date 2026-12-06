@@ -334,7 +334,7 @@ function WallMesh({
           const isExteriorDoor = wall.kind === 'exterior'
           return (
             <group key={op.id} position={[ox, oy, 0]}>
-              {/* Clean timber door jamb */}
+              {/* Clean timber doorway jamb & header (interior door leaves omitted for uncluttered 3D views) */}
               <mesh position={[-ow / 2 + 0.025, 0, 0]} material={palette.woodDoor}>
                 <boxGeometry args={[0.05, op.height, T + 0.02]} />
               </mesh>
@@ -344,21 +344,11 @@ function WallMesh({
               <mesh position={[0, op.height / 2 - 0.025, 0]} material={palette.woodDoor}>
                 <boxGeometry args={[ow, 0.05, T + 0.02]} />
               </mesh>
-              {/* Exterior front door is closed; interior doors are slid/swung open so WASD walkthrough glides right through */}
-              {isExteriorDoor ? (
+              {/* Keep exterior front door panel closed; leave all interior doorways completely open */}
+              {isExteriorDoor && (
                 <mesh castShadow receiveShadow material={palette.woodDoor}>
                   <boxGeometry args={[ow - 0.08, op.height - 0.04, 0.06]} />
                 </mesh>
-              ) : op.kind === 'sliding_door' ? (
-                <mesh position={[ow * 0.38, 0, T * 0.36]} castShadow material={palette.woodDoor}>
-                  <boxGeometry args={[ow * 0.55, op.height - 0.05, 0.038]} />
-                </mesh>
-              ) : (
-                <group position={[-ow / 2 + 0.04, 0, T / 2]} rotation={[0, -Math.PI * 0.42, 0]}>
-                  <mesh position={[(ow - 0.08) / 2, 0, 0]} castShadow material={palette.woodDoor}>
-                    <boxGeometry args={[ow - 0.08, op.height - 0.05, 0.038]} />
-                  </mesh>
-                </group>
               )}
             </group>
           )
