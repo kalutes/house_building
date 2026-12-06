@@ -334,16 +334,16 @@ export const DocsView: React.FC = () => {
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 overflow-y-auto px-4 md:px-10 py-5 md:py-8 print-full">
-          <div className="max-w-5xl mx-auto space-y-10">
+        <div className="flex-1 overflow-y-auto px-4 md:px-10 py-5 md:py-8 print-full print-doc-scroll">
+          <div className="max-w-5xl mx-auto space-y-10 print:space-y-6">
             {visibleDocs.map((doc) => (
-              <article key={doc.slug} className="space-y-6">
+              <article key={doc.slug} className="space-y-6 print:space-y-4 print-doc-article">
                 {/* Document Header */}
-                <header className="border-b border-[#d8d0c1] pb-4">
+                <header className="border-b border-[#d8d0c1] pb-4 print:pb-3 print-keep-with-next">
                   <div className="text-[11px] font-semibold uppercase tracking-wider text-[#8e633c] mb-1">
                     {pickText(doc.group_label, lang)}
                   </div>
-                  <h1 className="text-2xl font-serif font-semibold text-[#1c2822] leading-snug">
+                  <h1 className="text-2xl print:text-xl font-serif font-semibold text-[#1c2822] leading-snug">
                     {lang === 'ja'
                       ? doc.title.ja || doc.title.en
                       : lang === 'en'
@@ -351,16 +351,16 @@ export const DocsView: React.FC = () => {
                         : doc.title.en}
                   </h1>
                   {lang === 'both' && doc.title.ja && (
-                    <p className="text-base text-[#526058] mt-0.5">{doc.title.ja}</p>
+                    <p className="text-base print:text-sm text-[#526058] mt-0.5">{doc.title.ja}</p>
                   )}
 
                   {/* Meta summary cards (Project / Budget / Priorities) */}
                   {doc.meta && doc.meta.length > 0 && (
-                    <div className="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3">
+                    <div className="mt-4 print:mt-3 grid grid-cols-1 md:grid-cols-3 gap-3 print-three-col">
                       {doc.meta.map((m, idx) => (
                         <div
                           key={idx}
-                          className="p-3 rounded-xl bg-[#fffdf8] border border-[#ded6c7] print-avoid-break"
+                          className="p-3 rounded-xl bg-[#fffdf8] border border-[#ded6c7] print-avoid-break print-card"
                         >
                           <div className="text-[11px] font-semibold uppercase tracking-wide text-[#7c6145]">
                             {pickText(m.label, lang)}
@@ -388,9 +388,9 @@ export const DocsView: React.FC = () => {
                   </div>
                 ) : (
                   doc.sections.map((sec) => (
-                    <section key={sec.id} className="space-y-3">
-                      <div>
-                        <h2 className="text-lg font-semibold text-[#1e2c25]">
+                    <section key={sec.id} className="space-y-3 print:space-y-2">
+                      <div className="print-keep-with-next">
+                        <h2 className="text-lg print:text-base font-semibold text-[#1e2c25]">
                           {lang === 'ja' ? sec.title.ja || sec.title.en : sec.title.en}
                         </h2>
                         {lang === 'both' && sec.title.ja && (
@@ -398,8 +398,8 @@ export const DocsView: React.FC = () => {
                         )}
                         {sec.intro && (
                           <div
-                            className={`mt-2 p-3.5 rounded-xl bg-[#f1ece0] border border-[#dfd7c7] text-xs leading-relaxed ${
-                              lang === 'both' ? 'grid grid-cols-1 md:grid-cols-2 gap-4' : ''
+                            className={`mt-2 p-3.5 rounded-xl bg-[#f1ece0] border border-[#dfd7c7] text-xs leading-relaxed print-avoid-break print-card ${
+                              lang === 'both' ? 'grid grid-cols-1 md:grid-cols-2 gap-4 print-two-col' : ''
                             }`}
                           >
                             {lang !== 'ja' && <p className="text-[#2a3630]">{sec.intro.en}</p>}
@@ -410,13 +410,13 @@ export const DocsView: React.FC = () => {
                         )}
                       </div>
 
-                      <div className="space-y-2.5">
+                      <div className="space-y-2.5 print:space-y-2">
                         {sec.requirements.map((req) => {
                           const ps = PRIORITY_STYLE[req.priority] || PRIORITY_STYLE.optional
                           return (
                             <div
                               key={req.id}
-                              className="p-4 rounded-xl bg-[#fffdf8] border border-[#dfd7c8] shadow-[0_1px_2px_rgba(0,0,0,0.03)] print-avoid-break"
+                              className="p-4 rounded-xl bg-[#fffdf8] border border-[#dfd7c8] shadow-[0_1px_2px_rgba(0,0,0,0.03)] print-avoid-break print-card"
                             >
                               <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                                 <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
@@ -451,8 +451,8 @@ export const DocsView: React.FC = () => {
                               <div
                                 className={
                                   lang === 'both'
-                                    ? 'grid grid-cols-1 md:grid-cols-2 gap-4 pt-1 border-t border-[#efe9dc] text-[13px] leading-relaxed'
-                                    : 'pt-1 border-t border-[#efe9dc] text-[13px] leading-relaxed'
+                                    ? 'grid grid-cols-1 md:grid-cols-2 gap-4 pt-1 border-t border-[#efe9dc] text-[13px] print:text-[11px] leading-relaxed print-two-col'
+                                    : 'pt-1 border-t border-[#efe9dc] text-[13px] print:text-[11px] leading-relaxed'
                                 }
                               >
                                 {lang !== 'ja' && <p className="text-[#27332d]">{req.spec.en}</p>}
@@ -474,7 +474,7 @@ export const DocsView: React.FC = () => {
                     {doc.notes.map((note, idx) => (
                       <div
                         key={idx}
-                        className="p-5 rounded-xl bg-[#eef2ea] border border-[#cdd8c6] print-avoid-break space-y-2"
+                        className="p-5 rounded-xl bg-[#eef2ea] border border-[#cdd8c6] print-avoid-break print-card space-y-2"
                       >
                         {note.title && (
                           <h3 className="font-semibold text-sm text-[#22352a]">
@@ -484,8 +484,8 @@ export const DocsView: React.FC = () => {
                         <div
                           className={
                             lang === 'both'
-                              ? 'grid grid-cols-1 md:grid-cols-2 gap-5 text-xs leading-relaxed whitespace-pre-line'
-                              : 'text-xs leading-relaxed whitespace-pre-line'
+                              ? 'grid grid-cols-1 md:grid-cols-2 gap-5 text-xs print:text-[10.5px] leading-relaxed whitespace-pre-line print-two-col'
+                              : 'text-xs print:text-[10.5px] leading-relaxed whitespace-pre-line'
                           }
                         >
                           {lang !== 'ja' && <p className="text-[#24342b]">{note.body.en}</p>}

@@ -36,26 +36,73 @@ body,
   scrollbar-width: none;
 }
 
+@page {
+  size: A4 portrait;
+  margin: 16mm 14mm 18mm 14mm;
+}
+
 @media print {
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
   html,
   body,
   #root {
     height: auto !important;
+    min-height: 0 !important;
     overflow: visible !important;
     background: #ffffff !important;
     color: #1a211e !important;
+    font-size: 10pt;
+    line-height: 1.45;
   }
   .no-print {
     display: none !important;
   }
   .print-full {
+    display: block !important;
     overflow: visible !important;
     height: auto !important;
+    min-height: 0 !important;
     max-width: 100% !important;
-    padding: 0 !important;
     background: #ffffff !important;
+  }
+  .print-doc-scroll {
+    padding: 0 !important;
+    overflow: visible !important;
+    height: auto !important;
+  }
+  .print-doc-article + .print-doc-article {
+    break-before: page;
+    page-break-before: always;
+    margin-top: 0 !important;
+  }
+  h1,
+  h2,
+  h3,
+  .print-keep-with-next {
+    break-after: avoid;
+    page-break-after: avoid;
   }
   .print-avoid-break {
     break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .print-two-col {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 12pt !important;
+  }
+  .print-three-col {
+    display: grid !important;
+    grid-template-columns: repeat(3, 1fr) !important;
+    gap: 8pt !important;
+  }
+  .print-card {
+    padding: 8pt 10pt !important;
+    border-radius: 6pt !important;
+    box-shadow: none !important;
+    border: 0.75pt solid #d8d1c4 !important;
   }
 }
