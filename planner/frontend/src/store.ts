@@ -126,7 +126,7 @@ export const useStore = create<AppState>((set) => ({
   error: null,
 
   cutaway: 'full',
-  paneLayout: typeof window !== 'undefined' && window.innerWidth < 768 ? '3d' : 'split',
+  paneLayout: typeof window !== 'undefined' && window.innerWidth < 1024 ? '3d' : 'split',
   activePlanLevel: '1F',
   selectedRoomId: null,
   hoveredRoomId: null,

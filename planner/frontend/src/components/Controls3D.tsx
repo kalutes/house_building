@@ -212,13 +212,23 @@ export const Controls3D: React.FC<Props> = ({ isHeadlessRender = false }) => {
         }
         lastPinchDist.current = dist
       } else if (activePointers.current.size === 1) {
-        // Holding mouse button (or single touch) and moving rotates the camera smoothly
-        const sens = e.pointerType === 'touch' ? 0.0052 : 0.0038
-        flyState.current.yaw -= dx * sens
-        flyState.current.pitch = Math.max(
-          -MAX_PITCH,
-          Math.min(MAX_PITCH, flyState.current.pitch - dy * sens)
-        )
+        // Touch uses natural grab-world panning (swipe left = look right);
+        // Mouse drag matches FPS / locked-mouse look (move right = look right)
+        if (e.pointerType === 'touch') {
+          const sens = 0.0052
+          flyState.current.yaw += dx * sens
+          flyState.current.pitch = Math.max(
+            -MAX_PITCH,
+            Math.min(MAX_PITCH, flyState.current.pitch + dy * (sens * 0.85))
+          )
+        } else {
+          const sens = 0.0038
+          flyState.current.yaw -= dx * sens
+          flyState.current.pitch = Math.max(
+            -MAX_PITCH,
+            Math.min(MAX_PITCH, flyState.current.pitch - dy * sens)
+          )
+        }
       }
     }
 

@@ -110,8 +110,8 @@ export const Plan2D: React.FC<Props> = ({ compiled, headless = false, forcedLeve
       fov: 68,
     })
 
-    // On mobile phone screens, automatically jump into 3D POV after tapping the 2D plan
-    if (window.innerWidth < 768) {
+    // On mobile screens (portrait or landscape phones), automatically jump into 3D POV after tapping the 2D plan
+    if (window.innerWidth < 1024) {
       setPaneLayout('3d')
     }
 

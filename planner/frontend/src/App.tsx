@@ -259,11 +259,11 @@ export const App: React.FC = () => {
   const m = compiled.metrics
 
   return (
-    <div className="w-screen h-screen flex flex-col bg-[#161716] text-[#f3efe8] print-full">
+    <div className="fixed inset-0 w-full h-[100dvh] flex flex-col overflow-hidden bg-[#161716] text-[#f3efe8] print-full">
       {/* Top Studio Bar */}
-      <header className="no-print h-12 px-2.5 md:px-3 flex items-center justify-between gap-2 bg-[#1c1e1d] border-b border-[#2c302d] shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="hidden sm:inline text-xs font-semibold tracking-wider uppercase text-[#d8a46f] shrink-0">
+      <header className="no-print min-h-12 py-1 pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] lg:px-3 flex items-center justify-between gap-1.5 lg:gap-2 bg-[#1c1e1d] border-b border-[#2c302d] shrink-0 overflow-x-auto no-scrollbar">
+        <div className="flex items-center gap-1.5 lg:gap-2 min-w-0 flex-1 lg:flex-initial">
+          <span className="hidden xl:inline text-xs font-semibold tracking-wider uppercase text-[#d8a46f] shrink-0">
             House Studio
           </span>
 
@@ -271,23 +271,25 @@ export const App: React.FC = () => {
           <div className="flex items-center bg-[#252826] rounded-lg p-0.5 border border-[#343935] text-xs shrink-0">
             <button
               onClick={() => setActiveTab('studio')}
-              className={`flex items-center gap-1 px-2 md:px-2.5 py-1 rounded-md cursor-pointer transition ${
+              className={`flex items-center gap-1 px-2 lg:px-2.5 py-1 rounded-md cursor-pointer transition ${
                 activeTab === 'studio'
                   ? 'bg-[#36443c] text-[#f7f3eb] font-semibold'
                   : 'text-[#b7bfb8] hover:text-white'
               }`}
+              title="3D/2D Studio"
             >
-              <Box className="w-3.5 h-3.5" /> <span>Studio</span>
+              <Box className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Studio</span>
             </button>
             <button
               onClick={() => setActiveTab('docs')}
-              className={`flex items-center gap-1 px-2 md:px-2.5 py-1 rounded-md cursor-pointer transition ${
+              className={`flex items-center gap-1 px-2 lg:px-2.5 py-1 rounded-md cursor-pointer transition ${
                 activeTab === 'docs'
                   ? 'bg-[#36443c] text-[#f7f3eb] font-semibold'
                   : 'text-[#b7bfb8] hover:text-white'
               }`}
+              title="Specs & Docs"
             >
-              <BookOpen className="w-3.5 h-3.5" /> <span>Specs</span>
+              <BookOpen className="w-3.5 h-3.5" /> <span className="hidden sm:inline">Specs</span>
             </button>
           </div>
 
@@ -297,7 +299,8 @@ export const App: React.FC = () => {
                 <select
                   value={activeLayoutId}
                   onChange={(e) => switchLayout(e.target.value)}
-                  className="hidden sm:block bg-[#252826] text-[#f3efe8] text-xs px-2.5 py-1.5 rounded-lg border border-[#363b37] max-w-[220px] truncate cursor-pointer focus:outline-none focus:border-[#c89662]"
+                  aria-label="Select layout"
+                  className="bg-[#252826] text-[#f3efe8] text-xs px-2 py-1.5 rounded-lg border border-[#363b37] min-w-[96px] flex-1 sm:flex-initial sm:max-w-[220px] truncate cursor-pointer focus:outline-none focus:border-[#c89662]"
                 >
                   {layouts.map((l) => (
                     <option key={l.id} value={l.id}>
@@ -308,7 +311,7 @@ export const App: React.FC = () => {
               )}
 
               {/* Compact Live Metrics (desktop) */}
-              <div className="hidden xl:flex items-center gap-2 text-[11px] font-mono bg-[#222523] px-2.5 py-1 rounded-lg border border-[#2f3430]">
+              <div className="hidden xl:flex items-center gap-2 text-[11px] font-mono bg-[#222523] px-2.5 py-1 rounded-lg border border-[#2f3430] shrink-0">
                 <span className="text-[#e7cfa8]">
                   House <b>{m.house_total_m2.toFixed(1)}</b> m²
                 </span>
@@ -332,11 +335,11 @@ export const App: React.FC = () => {
 
         {/* Center / Right Controls (shown in 3D Studio mode) */}
         {activeTab === 'studio' && (
-        <div className="flex items-center gap-1.5 md:gap-2 shrink-0">
+        <div className="flex items-center gap-1 lg:gap-2 shrink-0">
           {/* Solar & Roof Simulator toggle */}
           <button
             onClick={() => setSolarPanelOpen((v) => !v)}
-            className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition ${
+            className={`flex items-center gap-1 px-2 lg:px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition ${
               solarPanelOpen || compiled.solar?.enabled
                 ? 'bg-amber-500/20 text-amber-200 border-amber-400/50 font-semibold'
                 : 'bg-[#252826] text-[#c4cbc5] hover:text-white border-[#343935]'
@@ -344,15 +347,15 @@ export const App: React.FC = () => {
             title="Configure sloped roof & simulate solar PV array capacity"
           >
             <Sun className="w-3.5 h-3.5 text-amber-400" />
-            <span className="hidden sm:inline">
+            <span className="hidden lg:inline">
               {compiled.solar?.enabled ? `${compiled.solar.total_kw_dc.toFixed(1)} kW` : 'Solar'}
             </span>
           </button>
 
-          {/* Lock Mouse toggle for captive free-float look */}
+          {/* Lock Mouse toggle for captive free-float look (desktop only) */}
           <button
             onClick={togglePointerLock}
-            className={`hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition ${
+            className={`hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs cursor-pointer transition ${
               pointerLocked
                 ? 'bg-[#c89662] text-[#171918] border-[#d8a976] font-semibold'
                 : 'bg-[#252826] text-[#c4cbc5] hover:text-white border-[#343935]'
@@ -364,7 +367,7 @@ export const App: React.FC = () => {
           </button>
 
           {/* Cutaway selector (desktop) */}
-          <div className="hidden md:flex items-center bg-[#252826] rounded-lg p-0.5 border border-[#343935] text-[11px]">
+          <div className="hidden lg:flex items-center bg-[#252826] rounded-lg p-0.5 border border-[#343935] text-[11px]">
             <Layers className="w-3.5 h-3.5 mx-1.5 text-[#9ca49d]" />
             {(
               [
@@ -386,7 +389,7 @@ export const App: React.FC = () => {
           </div>
 
           {/* Split / 3D / 2D Pane toggle (desktop) */}
-          <div className="hidden md:flex items-center bg-[#252826] rounded-lg p-0.5 border border-[#343935] text-[11px]">
+          <div className="hidden lg:flex items-center bg-[#252826] rounded-lg p-0.5 border border-[#343935] text-[11px]">
             <button
               onClick={() => setPaneLayout('split')}
               className={`p-1.5 rounded-md cursor-pointer ${
@@ -419,29 +422,30 @@ export const App: React.FC = () => {
           {/* AI Layout Editor & Saved Variants */}
           <button
             onClick={() => setLayoutModalOpen(true)}
-            className="flex items-center gap-1.5 px-2 md:px-2.5 py-1.5 rounded-lg bg-[#252826] hover:bg-[#313633] text-xs font-medium text-[#ecd6bc] border border-[#3a3f3b] cursor-pointer transition"
+            className="flex items-center gap-1.5 px-2 lg:px-2.5 py-1.5 rounded-lg bg-[#252826] hover:bg-[#313633] text-xs font-medium text-[#ecd6bc] border border-[#3a3f3b] cursor-pointer transition"
             title="Edit layout with Gemini AI or manage saved layout variants"
           >
             <Wand2 className="w-3.5 h-3.5 text-[#d8a46f]" />
-            <span className="hidden sm:inline">AI Edit</span>
+            <span className="hidden lg:inline">AI Edit</span>
           </button>
 
           {/* AI Concept Render Bridge Actions */}
           <button
             onClick={() => triggerCapture()}
-            className="flex items-center gap-1.5 px-2 md:px-2.5 py-1.5 rounded-lg bg-[#2d3e34] hover:bg-[#384e41] text-xs font-medium text-[#e4f0e7] border border-[#455e50] cursor-pointer transition"
+            className="flex items-center gap-1.5 px-2 lg:px-2.5 py-1.5 rounded-lg bg-[#2d3e34] hover:bg-[#384e41] text-xs font-medium text-[#e4f0e7] border border-[#455e50] cursor-pointer transition"
             title="Save current 3D angle for AI photorealistic concept rendering"
           >
             <Camera className="w-3.5 h-3.5 text-[#d8a46f]" />
-            <span className="hidden sm:inline">Capture View</span>
+            <span className="hidden lg:inline">Capture View</span>
           </button>
 
           <button
             onClick={() => setGalleryOpen(true)}
-            className="flex items-center gap-1.5 px-2 md:px-2.5 py-1.5 rounded-lg bg-[#252826] hover:bg-[#313633] text-xs text-[#ecd6bc] border border-[#3a3f3b] cursor-pointer transition"
+            className="flex items-center gap-1 px-2 lg:px-2.5 py-1.5 rounded-lg bg-[#252826] hover:bg-[#313633] text-xs text-[#ecd6bc] border border-[#3a3f3b] cursor-pointer transition"
+            title="Snapshots & AI Concept Render Gallery"
           >
             <Sparkles className="w-3.5 h-3.5 text-[#d8a46f]" />
-            <span className="hidden sm:inline">Gallery</span>
+            <span className="hidden lg:inline">Gallery</span>
             {snapshots.length > 0 && (
               <span className="px-1.5 py-0.2 rounded-full bg-[#c89662] text-[#171918] text-[10px] font-bold">
                 {snapshots.length}
@@ -456,13 +460,13 @@ export const App: React.FC = () => {
       {activeTab === 'docs' ? (
         <DocsView />
       ) : (
-      <main className="flex-1 flex flex-col md:flex-row overflow-hidden relative">
-        <div className="flex-1 flex overflow-hidden relative">
+      <main className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden relative">
+        <div className="flex-1 min-h-0 flex overflow-hidden relative">
         {/* Left 2D Plan Panel */}
         {paneLayout !== '3d' && (
           <section
             className={`h-full border-r border-[#2c302d] ${
-              paneLayout === '2d' ? 'w-full' : 'w-full md:w-[38%] md:min-w-[320px] md:max-w-[540px]'
+              paneLayout === '2d' ? 'w-full' : 'w-full lg:w-[38%] lg:min-w-[320px] lg:max-w-[540px]'
             }`}
           >
             <Plan2D compiled={compiled} />
@@ -486,8 +490,8 @@ export const App: React.FC = () => {
               <Controls3D />
             </Canvas>
 
-            {/* Mobile Touch Fly Pad (visible on narrow screens) */}
-            <div className="md:hidden absolute bottom-16 right-3 flex flex-col items-center gap-1.5 pointer-events-auto">
+            {/* Mobile Touch Fly Pad (visible on phones in both portrait & landscape) */}
+            <div className="lg:hidden absolute bottom-12 right-[max(0.75rem,env(safe-area-inset-right))] flex flex-col items-center gap-1 pointer-events-auto">
                 <div className="flex items-center gap-1 mb-0.5">
                   {compiled.levels.map((lvl) => (
                     <button
@@ -512,18 +516,18 @@ export const App: React.FC = () => {
                   onPointerUp={() => setVirtualMove({ fwd: 0, strafe: 0 })}
                   onPointerLeave={() => setVirtualMove({ fwd: 0, strafe: 0 })}
                   onPointerCancel={() => setVirtualMove({ fwd: 0, strafe: 0 })}
-                  className="w-10 h-10 rounded-xl bg-[#191c1a]/75 active:bg-[#c89662] active:text-[#171918] text-[#f0eae0] border border-[#3f4641] flex items-center justify-center backdrop-blur-sm touch-none"
-                  aria-label="Walk forward"
+                  className="w-9 h-9 rounded-xl bg-[#191c1a]/75 active:bg-[#c89662] active:text-[#171918] text-[#f0eae0] border border-[#3f4641] flex items-center justify-center backdrop-blur-sm touch-none"
+                  aria-label="Move forward"
                 >
                   <ArrowUp className="w-4 h-4" />
                 </button>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1">
                   <button
                     onPointerDown={() => setVirtualMove({ fwd: 0, strafe: -1 })}
                     onPointerUp={() => setVirtualMove({ fwd: 0, strafe: 0 })}
                     onPointerLeave={() => setVirtualMove({ fwd: 0, strafe: 0 })}
                     onPointerCancel={() => setVirtualMove({ fwd: 0, strafe: 0 })}
-                    className="w-10 h-10 rounded-xl bg-[#191c1a]/75 active:bg-[#c89662] active:text-[#171918] text-[#f0eae0] border border-[#3f4641] flex items-center justify-center backdrop-blur-sm touch-none"
+                    className="w-9 h-9 rounded-xl bg-[#191c1a]/75 active:bg-[#c89662] active:text-[#171918] text-[#f0eae0] border border-[#3f4641] flex items-center justify-center backdrop-blur-sm touch-none"
                     aria-label="Strafe left"
                   >
                     <ArrowLeft className="w-4 h-4" />
@@ -533,8 +537,8 @@ export const App: React.FC = () => {
                     onPointerUp={() => setVirtualMove({ fwd: 0, strafe: 0 })}
                     onPointerLeave={() => setVirtualMove({ fwd: 0, strafe: 0 })}
                     onPointerCancel={() => setVirtualMove({ fwd: 0, strafe: 0 })}
-                    className="w-10 h-10 rounded-xl bg-[#191c1a]/75 active:bg-[#c89662] active:text-[#171918] text-[#f0eae0] border border-[#3f4641] flex items-center justify-center backdrop-blur-sm touch-none"
-                    aria-label="Walk backward"
+                    className="w-9 h-9 rounded-xl bg-[#191c1a]/75 active:bg-[#c89662] active:text-[#171918] text-[#f0eae0] border border-[#3f4641] flex items-center justify-center backdrop-blur-sm touch-none"
+                    aria-label="Move backward"
                   >
                     <ArrowDown className="w-4 h-4" />
                   </button>
@@ -543,7 +547,7 @@ export const App: React.FC = () => {
                     onPointerUp={() => setVirtualMove({ fwd: 0, strafe: 0 })}
                     onPointerLeave={() => setVirtualMove({ fwd: 0, strafe: 0 })}
                     onPointerCancel={() => setVirtualMove({ fwd: 0, strafe: 0 })}
-                    className="w-10 h-10 rounded-xl bg-[#191c1a]/75 active:bg-[#c89662] active:text-[#171918] text-[#f0eae0] border border-[#3f4641] flex items-center justify-center backdrop-blur-sm touch-none"
+                    className="w-9 h-9 rounded-xl bg-[#191c1a]/75 active:bg-[#c89662] active:text-[#171918] text-[#f0eae0] border border-[#3f4641] flex items-center justify-center backdrop-blur-sm touch-none"
                     aria-label="Strafe right"
                   >
                     <ArrowRight className="w-4 h-4" />
@@ -553,7 +557,7 @@ export const App: React.FC = () => {
 
             {/* Camera Bookmarks Pill Bar (horizontal scroll on mobile) */}
             {compiled.spec.cameras.length > 0 && (
-              <div className="absolute bottom-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2 pointer-events-none">
+              <div className="absolute bottom-2 left-[max(0.5rem,env(safe-area-inset-left))] right-[max(0.5rem,env(safe-area-inset-right))] flex items-center justify-between gap-2 pointer-events-none">
                 <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar max-w-full pointer-events-auto pb-0.5">
                   {compiled.spec.cameras.map((cam) => (
                     <button
@@ -586,7 +590,7 @@ export const App: React.FC = () => {
 
         {/* Mobile Area Stats Drawer */}
         {mobileStatsOpen && (
-          <div className="md:hidden absolute bottom-14 left-3 right-3 z-30 p-3.5 rounded-xl bg-[#1c1f1d]/95 border border-[#383e3a] backdrop-blur-md shadow-2xl text-xs space-y-2">
+          <div className="lg:hidden absolute bottom-16 left-3 right-3 z-30 p-3.5 rounded-xl bg-[#1c1f1d]/95 border border-[#383e3a] backdrop-blur-md shadow-2xl text-xs space-y-2">
             <div className="flex items-center justify-between">
               <span className="font-semibold text-[#e6c499]">{compiled.spec.title}</span>
               <button
@@ -626,8 +630,8 @@ export const App: React.FC = () => {
           </div>
         )}
 
-        {/* Mobile Bottom Navigation Bar */}
-        <nav className="md:hidden h-12 px-2 bg-[#1c1e1d] border-t border-[#2c302d] grid grid-cols-4 gap-1 items-center shrink-0 text-[11px]">
+        {/* Mobile Bottom Navigation Bar (safe-area aware for iPhone portrait & landscape) */}
+        <nav className="lg:hidden pt-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] bg-[#1c1e1d] border-t border-[#2c302d] grid grid-cols-4 gap-1 items-center shrink-0 text-[11px]">
           <button
             onClick={() => setPaneLayout('3d')}
             className={`flex flex-col items-center justify-center py-1 rounded-lg ${
