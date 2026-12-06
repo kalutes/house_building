@@ -6,6 +6,7 @@ interface Props {
   compiled: CompiledLayout
   headless?: boolean
   forcedLevel?: string
+  standalone2D?: boolean
 }
 
 const ROOM_FILL: Record<string, string> = {
@@ -23,7 +24,12 @@ const ROOM_FILL: Record<string, string> = {
   void: '#f5f2eb',
 }
 
-export const Plan2D: React.FC<Props> = ({ compiled, headless = false, forcedLevel }) => {
+export const Plan2D: React.FC<Props> = ({
+  compiled,
+  headless = false,
+  forcedLevel,
+  standalone2D = false,
+}) => {
   const activePlanLevel = useStore((s) => s.activePlanLevel)
   const setActivePlanLevel = useStore((s) => s.setActivePlanLevel)
   const selectedRoomId = useStore((s) => s.selectedRoomId)
@@ -62,7 +68,7 @@ export const Plan2D: React.FC<Props> = ({ compiled, headless = false, forcedLeve
   }
 
   const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (headless || e.button !== 0) return
+    if (headless || standalone2D || e.button !== 0) return
     const p = clientToWorld(e.clientX, e.clientY)
     if (!p) return
     setDragOrigin(p)
@@ -160,8 +166,14 @@ export const Plan2D: React.FC<Props> = ({ compiled, headless = false, forcedLeve
             ))}
           </div>
           <span className="text-[11px] text-[#5e6862]">
-            <span className="hidden sm:inline">Click or drag anywhere on plan to teleport 3D POV</span>
-            <span className="sm:hidden">Tap any room to jump into 3D POV</span>
+            {standalone2D ? (
+              <span>Tap any room to inspect dimensions &amp; jump to 3D</span>
+            ) : (
+              <>
+                <span className="hidden sm:inline">Click or drag anywhere on plan to teleport 3D POV</span>
+                <span className="sm:hidden">Tap any room to jump into 3D POV</span>
+              </>
+            )}
           </span>
         </div>
       )}
@@ -170,7 +182,7 @@ export const Plan2D: React.FC<Props> = ({ compiled, headless = false, forcedLeve
         <svg
           ref={svgRef}
           viewBox={`${vbX} ${vbY} ${vbW} ${vbH}`}
-          className={`w-full h-full ${headless ? '' : 'cursor-crosshair'}`}
+          className={`w-full h-full ${headless || standalone2D ? '' : 'cursor-crosshair'}`}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -501,8 +513,8 @@ export const Plan2D: React.FC<Props> = ({ compiled, headless = false, forcedLeve
             />
           )}
 
-          {/* Live 3D Camera Position & FOV Cone */}
-          {!headless && (
+          {/* Live 3D Camera Position & FOV Cone (only in paired 3D mode) */}
+          {!headless && !standalone2D && (
             <g pointerEvents="none">
               <path d={camCone.path} fill="#d97736" fillOpacity={0.22} />
               <circle

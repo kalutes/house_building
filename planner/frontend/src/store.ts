@@ -70,9 +70,11 @@ interface AppState {
   aiLayoutProgress: AiLayoutProgress | null
   aiLayoutPasses: AiLayoutPassLog[]
 
-  // Virtual mobile D-pad movement vector (-1..1 for forward/strafe)
-  virtualMove: { fwd: number; strafe: number }
-  setVirtualMove: (v: { fwd: number; strafe: number }) => void
+  // Mobile dual analog stick & vertical height controls (-1..1)
+  virtualMove: { fwd: number; strafe: number; vert: number }
+  virtualLook: { yaw: number; pitch: number }
+  setVirtualMove: (v: Partial<{ fwd: number; strafe: number; vert: number }>) => void
+  setVirtualLook: (v: { yaw: number; pitch: number }) => void
 
   setLayouts: (layouts: LayoutSummary[]) => void
   setActiveLayoutId: (id: string) => void
@@ -132,7 +134,8 @@ export const useStore = create<AppState>((set) => ({
   hoveredRoomId: null,
   pointerLocked: false,
   pointerLockToggleSeq: 0,
-  virtualMove: { fwd: 0, strafe: 0 },
+  virtualMove: { fwd: 0, strafe: 0, vert: 0 },
+  virtualLook: { yaw: 0, pitch: 0 },
 
   cameraPose: poseFromPosTarget([3.2, 1.58, 8.8], [6.8, 1.4, 8.2], 68),
   cameraRequest: null,
@@ -158,7 +161,9 @@ export const useStore = create<AppState>((set) => ({
   setHoveredRoomId: (hoveredRoomId) => set({ hoveredRoomId }),
   setPointerLocked: (pointerLocked) => set({ pointerLocked }),
   togglePointerLock: () => set((s) => ({ pointerLockToggleSeq: s.pointerLockToggleSeq + 1 })),
-  setVirtualMove: (virtualMove) => set({ virtualMove }),
+  setVirtualMove: (partial) =>
+    set((s) => ({ virtualMove: { ...s.virtualMove, ...partial } })),
+  setVirtualLook: (virtualLook) => set({ virtualLook }),
   setCameraPose: (cameraPose) => set({ cameraPose }),
   requestCamera: (req) =>
     set((s) => ({

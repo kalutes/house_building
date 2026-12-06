@@ -241,11 +241,18 @@ export interface LayoutSummary {
   id: string
   title: string
   description?: string
+  house_1f_m2?: number
+  house_2f_m2?: number
   house_total_m2?: number
+  loft_m2?: number
   garage_m2?: number
+  enclosed_total_m2?: number
   plot_m2?: number
   bcr_pct?: number
   bcr_limit_pct?: number
+  bcr_ok?: boolean
+  roof_style?: string
+  solar_kw_dc?: number
 }
 
 export interface ConceptRender {

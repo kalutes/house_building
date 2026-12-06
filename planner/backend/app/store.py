@@ -51,11 +51,18 @@ class LayoutStore:
                         "id": spec.id,
                         "title": spec.title,
                         "description": spec.description,
+                        "house_1f_m2": compiled.metrics.house_1f_m2,
+                        "house_2f_m2": compiled.metrics.house_2f_m2,
                         "house_total_m2": compiled.metrics.house_total_m2,
+                        "loft_m2": compiled.metrics.loft_m2,
                         "garage_m2": compiled.metrics.garage_m2,
+                        "enclosed_total_m2": compiled.metrics.enclosed_total_m2,
                         "plot_m2": compiled.metrics.plot_m2,
                         "bcr_pct": compiled.metrics.bcr_pct,
                         "bcr_limit_pct": compiled.metrics.bcr_limit_pct,
+                        "bcr_ok": compiled.metrics.bcr_ok,
+                        "roof_style": spec.roof.style,
+                        "solar_kw_dc": compiled.solar.total_kw_dc if compiled.solar.enabled else 0.0,
                     }
                 )
             except Exception as exc:

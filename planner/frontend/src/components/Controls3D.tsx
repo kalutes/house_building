@@ -305,8 +305,7 @@ export const Controls3D: React.FC<Props> = ({ isHeadlessRender = false }) => {
       .then((snap) => {
         const cur = useStore.getState().snapshots
         setSnapshots([snap, ...cur])
-        useStore.getState().setGalleryOpen(true)
-        showToast(`Captured snapshot — click "Render with Gemini" to generate a photorealistic view!`)
+        useStore.getState().showToast('Captured 3D snapshot — open Gallery to render with Gemini!')
         setTimeout(() => showToast(null), 4000)
       })
       .catch((err) => {
@@ -329,10 +328,21 @@ export const Controls3D: React.FC<Props> = ({ isHeadlessRender = false }) => {
     const fs = flyState.current
     const c = codes.current
     const vm = useStore.getState().virtualMove
+    const vl = useStore.getState().virtualLook
     const horizSpeed = 4.6
     const vertSpeed = 3.2
+    const lookYawSpeed = 2.05
+    const lookPitchSpeed = 1.45
 
-    // WASD / Arrow keys move purely in the horizontal floor plane (plan X/Y = Three.js X/Z)
+    // Right analog stick smoothly rotates/pivots the camera
+    if (vl.yaw !== 0 || vl.pitch !== 0) {
+      fs.targetYaw = null
+      fs.targetPitch = null
+      fs.yaw += vl.yaw * lookYawSpeed * dt
+      fs.pitch = Math.max(-1.48, Math.min(1.48, fs.pitch + vl.pitch * lookPitchSpeed * dt))
+    }
+
+    // WASD / Arrow keys / Left analog stick move purely in the horizontal floor plane
     const fwd =
       (c.has('KeyW') || c.has('ArrowUp') ? 1 : 0) -
       (c.has('KeyS') || c.has('ArrowDown') ? 1 : 0) +
@@ -341,10 +351,11 @@ export const Controls3D: React.FC<Props> = ({ isHeadlessRender = false }) => {
       (c.has('KeyD') || c.has('ArrowRight') ? 1 : 0) -
       (c.has('KeyA') || c.has('ArrowLeft') ? 1 : 0) +
       vm.strafe
-    // Space moves up, Shift moves down
+    // Space / Up button moves up, Shift / Down button moves down
     const vert =
       (c.has('Space') ? 1 : 0) -
-      (c.has('ShiftLeft') || c.has('ShiftRight') ? 1 : 0)
+      (c.has('ShiftLeft') || c.has('ShiftRight') ? 1 : 0) +
+      vm.vert
 
     if (fwd !== 0 || strafe !== 0 || vert !== 0) {
       fs.targetPos = null
@@ -359,8 +370,14 @@ export const Controls3D: React.FC<Props> = ({ isHeadlessRender = false }) => {
       desired.x += Math.cos(fs.yaw) * strafe
       desired.z += -Math.sin(fs.yaw) * strafe
     }
-    if (desired.lengthSq() > 0) desired.normalize().multiplyScalar(horizSpeed)
-    desired.y = vert * vertSpeed
+    const horizMag = Math.hypot(desired.x, desired.z)
+    if (horizMag > 0) {
+      // Preserve analog stick partial-tilt speed up to 1.0, clamp keyboard diagonals to 1.0
+      const scale = Math.min(1, horizMag) * horizSpeed / horizMag
+      desired.x *= scale
+      desired.z *= scale
+    }
+    desired.y = Math.max(-1, Math.min(1, vert)) * vertSpeed
 
     // Smooth velocity damping
     fs.vel.lerp(desired, Math.min(1, dt * 13))
