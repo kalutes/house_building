@@ -1,4 +1,5 @@
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Minus, Plus, RotateCcw } from 'lucide-react'
 import type { CompiledLayout, DerivedRoom, LevelGeometry } from '../types'
 import { useStore } from '../store'
 
@@ -41,6 +42,7 @@ export const Plan2D: React.FC<Props> = ({
   const setPaneLayout = useStore((s) => s.setPaneLayout)
 
   const svgRef = useRef<SVGSVGElement | null>(null)
+  const containerRef = useRef<HTMLDivElement | null>(null)
   const [dragOrigin, setDragOrigin] = useState<[number, number] | null>(null)
   const [dragCurrent, setDragCurrent] = useState<[number, number] | null>(null)
 
@@ -50,12 +52,44 @@ export const Plan2D: React.FC<Props> = ({
 
   const { plot } = compiled.spec
   const pad = 1.6
-  const vbX = plot.x_min - pad
-  const vbY = plot.y_min - pad
-  const vbW = plot.width + pad * 2
-  const vbH = plot.depth + pad * 2
+  const baseW = plot.width + pad * 2
+  const baseH = plot.depth + pad * 2
+  const baseCx = plot.x_min + plot.width / 2
+  const baseCy = plot.y_min + plot.depth / 2
 
-  const clientToWorld = (clientX: number, clientY: number): [number, number] | null => {
+  // Smooth vector pan & zoom state (zoom=1 fits full plot)
+  const [view, setView] = useState<{ zoom: number; cx: number; cy: number }>({
+    zoom: 1,
+    cx: baseCx,
+    cy: baseCy,
+  })
+  const [isPanning, setIsPanning] = useState(false)
+  const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map())
+  const lastPinchRef = useRef<{ dist: number; mx: number; my: number } | null>(null)
+  const movedPxRef = useRef(0)
+  const suppressClickRef = useRef(false)
+
+  // Reset zoom/pan when switching layouts
+  useEffect(() => {
+    setView({ zoom: 1, cx: baseCx, cy: baseCy })
+  }, [compiled.spec.id, baseCx, baseCy])
+
+  const vbW = baseW / view.zoom
+  const vbH = baseH / view.zoom
+  const vbX = view.cx - vbW / 2
+  const vbY = view.cy - vbH / 2
+
+  const clampZoom = (z: number) => Math.max(0.75, Math.min(6.5, z))
+
+  const resetView = useCallback(() => {
+    setView({ zoom: 1, cx: baseCx, cy: baseCy })
+  }, [baseCx, baseCy])
+
+  const stepZoom = useCallback((factor: number) => {
+    setView((v) => ({ ...v, zoom: clampZoom(v.zoom * factor) }))
+  }, [])
+
+  const clientToWorld = useCallback((clientX: number, clientY: number): [number, number] | null => {
     const svg = svgRef.current
     if (!svg) return null
     const pt = svg.createSVGPoint()
@@ -65,10 +99,57 @@ export const Plan2D: React.FC<Props> = ({
     if (!ctm) return null
     const world = pt.matrixTransform(ctm.inverse())
     return [world.x, world.y]
-  }
+  }, [])
+
+  // Cursor-anchored scroll-wheel zoom (non-passive so wheel doesn't scroll page)
+  useEffect(() => {
+    if (headless || !standalone2D) return
+    const el = containerRef.current
+    if (!el) return
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15
+      const anchor = clientToWorld(e.clientX, e.clientY)
+      setView((prev) => {
+        const nextZoom = clampZoom(prev.zoom * factor)
+        if (!anchor || Math.abs(nextZoom - prev.zoom) < 1e-4) {
+          return { ...prev, zoom: nextZoom }
+        }
+        const ratio = prev.zoom / nextZoom
+        return {
+          zoom: nextZoom,
+          cx: anchor[0] + (prev.cx - anchor[0]) * ratio,
+          cy: anchor[1] + (prev.cy - anchor[1]) * ratio,
+        }
+      })
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [headless, standalone2D, clientToWorld])
 
   const onPointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (headless || standalone2D || e.button !== 0) return
+    if (headless) return
+    if (standalone2D) {
+      if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 1) return
+      e.currentTarget.setPointerCapture(e.pointerId)
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (pointersRef.current.size === 1) {
+        movedPxRef.current = 0
+        suppressClickRef.current = false
+        setIsPanning(true)
+        lastPinchRef.current = null
+      } else if (pointersRef.current.size === 2) {
+        const [p1, p2] = Array.from(pointersRef.current.values())
+        lastPinchRef.current = {
+          dist: Math.hypot(p2.x - p1.x, p2.y - p1.y),
+          mx: (p1.x + p2.x) / 2,
+          my: (p1.y + p2.y) / 2,
+        }
+        suppressClickRef.current = true
+      }
+      return
+    }
+    if (e.button !== 0) return
     const p = clientToWorld(e.clientX, e.clientY)
     if (!p) return
     setDragOrigin(p)
@@ -77,12 +158,70 @@ export const Plan2D: React.FC<Props> = ({
   }
 
   const onPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (standalone2D) {
+      const prevPt = pointersRef.current.get(e.pointerId)
+      if (!prevPt) return
+      const dx = e.clientX - prevPt.x
+      const dy = e.clientY - prevPt.y
+      pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      movedPxRef.current += Math.hypot(dx, dy)
+      if (movedPxRef.current > 6) suppressClickRef.current = true
+
+      const svg = svgRef.current
+      const ctm = svg?.getScreenCTM()
+      const scaleX = ctm && Math.abs(ctm.a) > 1e-6 ? 1 / ctm.a : 0.02
+      const scaleY = ctm && Math.abs(ctm.d) > 1e-6 ? 1 / ctm.d : 0.02
+
+      if (pointersRef.current.size === 2) {
+        const [p1, p2] = Array.from(pointersRef.current.values())
+        const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y)
+        const mx = (p1.x + p2.x) / 2
+        const my = (p1.y + p2.y) / 2
+        const last = lastPinchRef.current
+        if (last && last.dist > 10) {
+          const factor = dist / last.dist
+          const panDx = mx - last.mx
+          const panDy = my - last.my
+          const anchor = clientToWorld(mx, my)
+          setView((prev) => {
+            const nextZoom = clampZoom(prev.zoom * factor)
+            const ratio = prev.zoom / nextZoom
+            const baseX = prev.cx - panDx * scaleX
+            const baseY = prev.cy - panDy * scaleY
+            if (!anchor) return { zoom: nextZoom, cx: baseX, cy: baseY }
+            return {
+              zoom: nextZoom,
+              cx: anchor[0] + (baseX - anchor[0]) * ratio,
+              cy: anchor[1] + (baseY - anchor[1]) * ratio,
+            }
+          })
+        }
+        lastPinchRef.current = { dist, mx, my }
+      } else if (pointersRef.current.size === 1) {
+        setView((prev) => ({
+          ...prev,
+          cx: prev.cx - dx * scaleX,
+          cy: prev.cy - dy * scaleY,
+        }))
+      }
+      return
+    }
     if (!dragOrigin) return
     const p = clientToWorld(e.clientX, e.clientY)
     if (p) setDragCurrent(p)
   }
 
   const onPointerUp = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (standalone2D) {
+      pointersRef.current.delete(e.pointerId)
+      if (pointersRef.current.size < 2) {
+        lastPinchRef.current = null
+      }
+      if (pointersRef.current.size === 0) {
+        setIsPanning(false)
+      }
+      return
+    }
     if (!dragOrigin) return
     const end = clientToWorld(e.clientX, e.clientY) || dragOrigin
     const [ox, oy] = dragOrigin
@@ -165,27 +304,34 @@ export const Plan2D: React.FC<Props> = ({
               </button>
             ))}
           </div>
-          <span className="text-[11px] text-[#5e6862]">
+          <span className="text-[11px] text-[#5e6862] hidden sm:inline">
             {standalone2D ? (
-              <span>Tap any room to inspect dimensions &amp; jump to 3D</span>
+              <span>Drag to pan · Scroll / pinch to zoom · Click room to inspect</span>
             ) : (
-              <>
-                <span className="hidden sm:inline">Click or drag anywhere on plan to teleport 3D POV</span>
-                <span className="sm:hidden">Tap any room to jump into 3D POV</span>
-              </>
+              <span>Click or drag anywhere on plan to teleport 3D POV</span>
             )}
           </span>
         </div>
       )}
 
-      <div className="relative flex-1 overflow-hidden">
+      <div ref={containerRef} className="relative flex-1 overflow-hidden touch-none">
         <svg
           ref={svgRef}
           viewBox={`${vbX} ${vbY} ${vbW} ${vbH}`}
-          className={`w-full h-full ${headless || standalone2D ? '' : 'cursor-crosshair'}`}
+          className={`w-full h-full select-none ${
+            headless
+              ? ''
+              : standalone2D
+                ? isPanning
+                  ? 'cursor-grabbing'
+                  : 'cursor-grab'
+                : 'cursor-crosshair'
+          }`}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
+          onPointerCancel={onPointerUp}
+          onDoubleClick={() => standalone2D && resetView()}
         >
           {/* Plot lawn */}
           <rect
@@ -307,7 +453,10 @@ export const Plan2D: React.FC<Props> = ({
                 key={r.id}
                 onMouseEnter={() => !headless && setHoveredRoomId(r.id)}
                 onMouseLeave={() => !headless && setHoveredRoomId(null)}
-                onClick={() => !headless && setSelectedRoomId(r.id)}
+                onClick={() => {
+                  if (headless || suppressClickRef.current) return
+                  setSelectedRoomId(r.id)
+                }}
               >
                 <polygon
                   points={r.polygon.map((p) => p.join(',')).join(' ')}
@@ -528,6 +677,51 @@ export const Plan2D: React.FC<Props> = ({
             </g>
           )}
         </svg>
+
+        {/* Zoom & Reset Controls (2D pan/zoom mode) */}
+        {!headless && standalone2D && (
+          <div className="absolute top-2.5 right-2.5 flex items-center gap-1 bg-[#1e2320]/85 text-[#f2ece3] p-1 rounded-lg border border-[#3a423d] shadow-md backdrop-blur-sm text-[11px]">
+            <button
+              type="button"
+              onClick={() => stepZoom(1 / 1.35)}
+              className="p-1.5 rounded hover:bg-[#313834] cursor-pointer"
+              title="Zoom out"
+              aria-label="Zoom out"
+            >
+              <Minus className="w-3.5 h-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={resetView}
+              className="px-2 py-1 rounded hover:bg-[#313834] font-mono text-[10px] cursor-pointer"
+              title="Reset zoom and center plan"
+            >
+              {Math.round(view.zoom * 100)}%
+            </button>
+            <button
+              type="button"
+              onClick={() => stepZoom(1.35)}
+              className="p-1.5 rounded hover:bg-[#313834] cursor-pointer"
+              title="Zoom in"
+              aria-label="Zoom in"
+            >
+              <Plus className="w-3.5 h-3.5" />
+            </button>
+            {Math.abs(view.zoom - 1) > 0.02 ||
+            Math.abs(view.cx - baseCx) > 0.05 ||
+            Math.abs(view.cy - baseCy) > 0.05 ? (
+              <button
+                type="button"
+                onClick={resetView}
+                className="p-1.5 rounded hover:bg-[#313834] text-[#e4b986] cursor-pointer"
+                title="Reset view"
+                aria-label="Reset view"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+            ) : null}
+          </div>
+        )}
 
         {/* Bottom-left room hover inspector */}
         {!headless && inspectedRoom && (
