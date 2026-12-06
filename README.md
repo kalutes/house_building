@@ -13,7 +13,7 @@ Personal house specs (`docs/`), floor plans (`layouts/`), and rendered snapshots
 
 ## Deploying on TrueNAS Scale (Docker Compose + Private Dataset)
 
-Every push to `main` runs CI tests and publishes the app-only image to GitHub Container Registry (`ghcr.io/kalutes/japan_custom_house:latest`).
+Every push to `main` runs CI tests and publishes the app-only image to GitHub Container Registry (`ghcr.io/kalutes/house_building:latest`).
 
 ### 1. Create a private dataset on TrueNAS
 Create a dataset (e.g. `/mnt/tank/house-studio`) containing your private `docs/` and `layouts/` folders. Sync them from your workstation anytime:
@@ -28,7 +28,7 @@ Paste into **Apps → Discover Apps → Custom App → Install via YAML** (repla
 ```yaml
 services:
   house-studio:
-    image: ghcr.io/kalutes/japan_custom_house:latest
+    image: ghcr.io/kalutes/house_building:latest
     container_name: house-studio
     restart: unless-stopped
     ports:

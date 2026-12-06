@@ -1,6 +1,6 @@
 services:
   house-studio:
-    image: ghcr.io/kalutes/japan_custom_house:latest
+    image: ghcr.io/kalutes/house_building:latest
     build:
       context: .
       dockerfile: Dockerfile
